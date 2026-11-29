@@ -825,6 +825,113 @@ class ImageFromMsOptions:
     alma_selfcal: bool | None = None
 
 
+@image_app.command("round-trip")
+def round_trip(
+    real: Path = typer.Argument(
+        help=(
+            "A member's imaged windows: the folder holding its SPW-<n>_<field> task "
+            "folders (image-from-ms --by-member --cube --uv-contsub), or the folder above it"
+        )
+    ),
+    output: Path = typer.Argument(
+        help="Where each window's sky model, simulated MS and image go: <output>/SPW-<n>_<field>/"
+    ),
+    headers: Path = typer.Option(
+        ..., "--headers", help="The member's per-image parameter CSVs (image fetch-headers)."
+    ),
+    member: str = typer.Option(..., "--member", help="The member OUS (uid://A001/X.../X...)."),
+    metadata: Path = typer.Option(
+        ..., "--metadata", help="The metadata CSV whose row of the member sets the observation."
+    ),
+    noise_model: str = typer.Option(
+        "alma", "--noise-model", help="The noise model of the simulation (as simulation's)."
+    ),
+    noise_without: str | None = typer.Option(
+        None,
+        "--noise-without",
+        help=(
+            "Noise components or groups left out, comma separated (as simulation's). A "
+            "clean model of real data holds the real calibration errors: 'calibration' "
+            "leaves the model's own out."
+        ),
+    ),
+    seed: int = typer.Option(0, "--seed", help="The simulation's random seed."),
+    parallel: int = typer.Option(4, "--parallel", help="Windows run at a time."),
+    cores: int = typer.Option(16, "--cores", help="Cores of each window's simulation and imaging."),
+    task_memory_gb: float = typer.Option(
+        48.0, "--task-memory-gb", help="Memory of each window's imaging (as image-from-ms's)."
+    ),
+    casa_data_root: Path | None = typer.Option(
+        None, "--casa-data-root", help="CASA runtime data (as simulation's)."
+    ),
+    wsclean_bin: Path | None = typer.Option(
+        None, "--wsclean-bin", help="The WSClean binary (as image-from-ms's)."
+    ),
+    name_products: bool = typer.Option(
+        True,
+        "--name-products/--keep-wsclean-names",
+        help=(
+            "Name the real and simulated products after the delivered images "
+            "(<stem>.cube.I.contsub.fits; a simulated one's carries .sim) and flatten "
+            "their folders (REAL/member.<uid>/ moves up into REAL); names.json in each "
+            "folder maps the names back."
+        ),
+    ),
+    dry_run: bool = typer.Option(
+        False, "--dry-run", help="List the windows and the product names; run and rename nothing."
+    ),
+) -> None:
+    """Simulate each imaged window's clean model and image the result as the real data.
+
+    For every window of a member imaged with the continuum subtracted from the
+    visibilities: its sky model (the cube's clean model plus the continuum
+    image's, in Jy/pixel, as the antennas saw it), the simulated MS of that
+    model (simulation --visibilities-only --apparent-input) and the image of
+    that MS on the delivered image's grid, clean limits and beam. A window
+    whose folder exists in OUTPUT is left as it is; a window's log is
+    OUTPUT/SPW-<n>_<field>.log. Exits 1 when a window fails.
+    """
+    from ..services.imaging import round_trip as trip
+    from ..services.imaging.image_headers import read_parameters
+
+    try:
+        parameters = read_parameters(headers)
+    except ValueError as error:
+        raise typer.BadParameter(str(error)) from error
+    windows = trip.member_windows(real, parameters)
+    if not windows:
+        raise typer.BadParameter(f"{real}: no SPW-<n>_<field> folder of a delivered image")
+    typer.echo(f"{len(windows)} window(s), {parallel} at a time on {cores} cores each")
+    if dry_run:
+        for window in windows:
+            state = "imaged" if trip.is_imaged(window.task) else "not imaged"
+            typer.echo(f"  {window.name}: {window.stem} ({state})")
+        results = []
+    else:
+        options = trip.RoundTripOptions(
+            metadata=metadata,
+            member=member,
+            noise_model=noise_model,
+            noise_without=noise_without,
+            seed=seed,
+            cores=cores,
+            parallel=parallel,
+            task_memory_gb=task_memory_gb,
+            casa_data_root=casa_data_root,
+            wsclean_bin=wsclean_bin,
+        )
+        results = trip.run_member(real, output, parameters, options, report=typer.echo)
+    if name_products:
+        for folder, old, new in trip.name_products(real, output, parameters, dry_run=dry_run):
+            typer.echo(f"  {folder.name}/{old} -> {new}")
+    failed = [r for r in results if r.state == "failed"]
+    done = sum(r.state == "done" for r in results)
+    skipped = len(results) - done - len(failed)
+    typer.echo(f"Round trip: {done} done, {skipped} skipped, {len(failed)} failed.")
+    if failed:
+        raise typer.Exit(1)
+
+
 @image_app.command("image-from-ms")
 def image_from_ms(
     imaging_parameters: Path = typer.Argument(

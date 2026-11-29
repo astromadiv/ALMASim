@@ -426,6 +426,7 @@ $ almasim image [OPTIONS] COMMAND [ARGS]...
 * `fetch-headers`: Save the FITS header of every (MS, window,...
 * `parse-headers`: Read the saved tclean headers again and...
 * `alma-selfcal`: Replay the ALMA pipeline's...
+* `round-trip`: Simulate each imaged window's clean model...
 * `image-from-ms`: Image every (MS, spectral window) row of a...
 * `clean-quality`: Measure how much source signal the clean...
 * `pb-correct`: Primary-beam correct the images of an...
@@ -554,6 +555,46 @@ $ almasim image alma-selfcal [OPTIONS] {root}
 * `--overwrite`: Replay a member that already has a replay again.
 * `--keep-work`: Keep the replay's working folder (its MSs and images).
 * `--timeout <float range>`: Seconds a member's replay may take.  [default: 86400.0; x>=60]
+* `--help`: Show this message and exit.
+
+### `almasim image round-trip`
+
+Simulate each imaged window's clean model and image the result as the real data.
+
+For every window of a member imaged with the continuum subtracted from the
+visibilities: its sky model (the cube's clean model plus the continuum
+image's, in Jy/pixel, as the antennas saw it), the simulated MS of that
+model (simulation --visibilities-only --apparent-input) and the image of
+that MS on the delivered image's grid, clean limits and beam. A window
+whose folder exists in OUTPUT is left as it is; a window's log is
+OUTPUT/SPW-<n>_<field>.log. Exits 1 when a window fails.
+
+**Usage**:
+
+```console
+$ almasim image round-trip [OPTIONS] {real} {output}
+```
+
+**Arguments**:
+
+* `real`: A member's imaged windows: the folder holding its SPW-<n>_<field> task folders (image-from-ms --by-member --cube --uv-contsub), or the folder above it  [required]
+* `output`: Where each window's sky model, simulated MS and image go: <output>/SPW-<n>_<field>/  [required]
+
+**Options**:
+
+* `--headers <path>`: The member's per-image parameter CSVs (image fetch-headers).  [required]
+* `--member <str>`: The member OUS (uid://A001/X.../X...).  [required]
+* `--metadata <path>`: The metadata CSV whose row of the member sets the observation.  [required]
+* `--noise-model <str>`: The noise model of the simulation (as simulation's).  [default: alma]
+* `--noise-without <str>`: Noise components or groups left out, comma separated (as simulation's). A clean model of real data holds the real calibration errors: 'calibration' leaves the model's own out.
+* `--seed <int>`: The simulation's random seed.  [default: 0]
+* `--parallel <int>`: Windows run at a time.  [default: 4]
+* `--cores <int>`: Cores of each window's simulation and imaging.  [default: 16]
+* `--task-memory-gb <float>`: Memory of each window's imaging (as image-from-ms's).  [default: 48.0]
+* `--casa-data-root <path>`: CASA runtime data (as simulation's).
+* `--wsclean-bin <path>`: The WSClean binary (as image-from-ms's).
+* `--name-products / --keep-wsclean-names`: Name the real and simulated products after the delivered images (<stem>.cube.I.contsub.fits; a simulated one's carries .sim) and flatten their folders (REAL/member.<uid>/ moves up into REAL); names.json in each folder maps the names back.  [default: name-products]
+* `--dry-run`: List the windows and the product names; run and rename nothing.
 * `--help`: Show this message and exit.
 
 ### `almasim image image-from-ms`

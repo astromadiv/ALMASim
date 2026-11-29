@@ -514,6 +514,64 @@ The task's log says which blocks were self-calibrated. A member
 without a replay is imaged from its calibrated data, and `image-from-ms`
 names it.
 
+### A member's round trip
+
+`almasim image round-trip` takes each imaged window of a member back through
+the simulator: it observes the window's clean model and images the simulated
+visibilities as the real ones were. The real and the simulated image then differ
+only by what the simulation does not reproduce.
+
+```bash
+almasim image round-trip <member>/images/uvcontsub-alma-beam <member>/images/simulated \
+  --headers <member>/images/headers --member uid://A001/X3621/X1f5d \
+  --metadata metadata.csv --noise-model alma --noise-without calibration
+```
+
+`REAL` holds the member's `SPW-<n>_<field>` task folders, as
+`image-from-ms --by-member --cube --uv-contsub` leaves them (directly, or in
+`member.<uid>/` under it). A window is taken when its task ended (`.done`) and
+left the cube's clean model. For each one, in `OUTPUT/SPW-<n>_<field>/`:
+
+1. *The sky model*, `<stem>.skymodel.fits`: the cube's clean model, which holds
+   the lines, plus the continuum image's clean model in every channel, in
+   Jy/pixel. It is the sky as the antennas saw it, under the primary beam.
+2. *The simulated MS*: `almasim simulation --visibilities-only
+   --apparent-input` observes that cube with the member's row of `--metadata`
+   and the `--noise-model` ([Simulation Workflow](simulation.md)). A clean
+   model holds the real observation's calibration errors:
+   `--noise-without calibration` leaves the noise model's own out.
+3. *The image*: `image-from-ms --cube --uv-contsub --pbcor --header-beam` on
+   that MS, with the grid, clean limits, weighting and beams of the real
+   window's delivered images (`--headers`). The phase centre is the simulated
+   MS's, where the sky model is centred.
+
+`--parallel` windows run at a time (default 4), each step in a process of its
+own on `--cores` cores (default 16): a job needs `--parallel` × `--cores` cores,
+and the memory of `--parallel` simulations. A window's log is
+`OUTPUT/SPW-<n>_<field>.log`. A window whose folder exists in `OUTPUT` is left
+as it is: remove the folder to redo it. A simulation that runs past 6 hours is
+started once more. The command exits 1 when a window fails; the other windows
+still run.
+
+The products are then named after the delivered images
+(`--keep-wsclean-names` leaves WSClean's names):
+
+| Product | Name |
+|---|---|
+| Cube from continuum-subtracted visibilities | `<stem>.cube.I.contsub.fits` |
+| Its primary-beam corrected cube, clean model, residual | `<stem>.cube.I.contsub.pbcor.fits`, `.contsub.model.fits`, `.contsub.residual.fits` |
+| A window's continuum image | `<stem>.mfs.I.fits` |
+| The continuum of a field's windows together | `<member>.<field>_sci.spw<list>.cont.I.fits` |
+| A simulated window's products | the same with `.sim` after `.I`: `<stem>.cube.I.sim.contsub.fits` |
+
+`<stem>` is the delivered image's name up to its kind, such as
+`member.uid___A001_X3621_X1f5d.HD_163296_sci.spw25`. `names.json` in each
+folder maps the names to WSClean's, and the task folders of
+`REAL/member.<uid>/` move up into `REAL`. A simulated window's image, in
+`clean/<ms>/SPW-0_FIELD-0/` while it is made, moves up into the window's
+folder, its log and marker as `clean.log` and `clean.done`. `--dry-run` lists
+the windows and the names and changes nothing.
+
 ### Provenance in the FITS headers
 
 Every FITS a task writes says what it was made from, with the keywords of
