@@ -512,10 +512,18 @@ def entries_for(apply_file: str | os.PathLike[str], eb: str, field_name: str) ->
     return chosen
 
 
-def window_spwmap(spwmap: Sequence[Sequence[int]], tables: int, spw: int) -> list[list[int]]:
+def window_spwmap(
+    spwmap: Sequence[Sequence[int]] | Sequence[int], tables: int, spw: int
+) -> list[list[int]]:
     """Each table's ``spwmap`` for an MS of the one window ``spw``, renumbered 0: the
-    table's window that ``spw`` took in the full MS (itself without a map)."""
-    maps = [list(m) for m in spwmap] if spwmap else []
+    table's window that ``spw`` took in the full MS (itself without a map).
+
+    ``spwmap`` is one list per table, or, as CASA also takes it, one flat list of
+    windows for every table."""
+    if spwmap and all(isinstance(m, int) for m in spwmap):
+        maps = [[int(m) for m in spwmap]]  # type: ignore[arg-type]
+    else:
+        maps = [list(m) for m in spwmap] if spwmap else []  # type: ignore[arg-type]
     out = []
     for k in range(tables):
         mapping = maps[k] if k < len(maps) else (maps[0] if len(maps) == 1 else [])

@@ -509,7 +509,8 @@ With `--by-member`, `image-from-ms` applies a member's tables
 to each block's window, once the window is extracted and before it is
 regridded: `applycal` with each table's `spwmap` taken to the extracted window
 (a table solved over the windows together maps every window to the one it was
-solved in). The task's log says which blocks were self-calibrated. A member
+solved in; a `spwmap` given as one flat list maps the windows of every table).
+The task's log says which blocks were self-calibrated. A member
 without a replay is imaged from its calibrated data, and `image-from-ms`
 names it.
 

@@ -180,6 +180,10 @@ def test_a_windows_spwmap_points_at_the_table_window_it_took():
     maps = [[], [0, 1, 2, 3] + list(range(4, 25)) + [25, 26, 25]]
     assert replay.window_spwmap(maps, 2, 27) == [[27], [25]]
     assert replay.window_spwmap([], 3, 25) == [[25], [25], [25]]
+    # One flat list maps every table's windows (uid://A001/X3621/X149d's).
+    flat = list(range(27)) + [25, 28, 25]
+    assert replay.window_spwmap(flat, 1, 29) == [[25]]
+    assert replay.window_spwmap(flat, 2, 28) == [[28], [28]]
 
 
 @pytest.mark.unit
