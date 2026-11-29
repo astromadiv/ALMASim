@@ -1,11 +1,47 @@
 """Local computation backend (synchronous execution)."""
 
 import multiprocessing as mp
+import os
+import sys
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from typing import Any
 
 from .base import ComputationBackend
+
+_INHERITED_STREAMS: list[Any] = []
+"""A forked worker's inherited ``sys.stdout`` and ``sys.stderr``, kept so they are never flushed."""
+
+
+def _fresh_standard_streams() -> None:
+    """In a forked child: give ``sys.stdout`` and ``sys.stderr`` buffers of their own.
+
+    A worker is forked while other threads of the parent write (the progress
+    bar's). A stream's buffer is copied with its lock as it was at that
+    instant: held, when a thread was writing, and then never released in the
+    child, whose first flush of that stream waits for ever. The child takes
+    new streams on the same file descriptors and leaves the inherited ones,
+    and whatever the parent had buffered in them, untouched.
+    """
+    for name in ("stdout", "stderr"):
+        stream = getattr(sys, name, None)
+        try:
+            descriptor = stream.fileno()  # type: ignore[union-attr]
+            fresh = open(
+                descriptor,
+                "w",
+                buffering=1,
+                encoding=getattr(stream, "encoding", None) or "utf-8",
+                errors=getattr(stream, "errors", None) or "backslashreplace",
+                closefd=False,
+            )
+        except (AttributeError, OSError, ValueError):
+            continue  # no stream, or one without a file descriptor: nothing to inherit
+        _INHERITED_STREAMS.append(stream)
+        setattr(sys, name, fresh)
+
+
+os.register_at_fork(after_in_child=_fresh_standard_streams)
 
 
 def _execute_task(task: Any) -> Any:
