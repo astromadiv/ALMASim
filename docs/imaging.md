@@ -530,7 +530,8 @@ almasim image round-trip <member>/images/uvcontsub-alma-beam <member>/images/sim
 `REAL` holds the member's `SPW-<n>_<field>` task folders, as
 `image-from-ms --by-member --cube --uv-contsub` leaves them (directly, or in
 `member.<uid>/` under it). A window is taken when its task ended (`.done`) and
-left the cube's clean model. For each one, in `OUTPUT/SPW-<n>_<field>/`:
+left the cube's clean model; where both places hold a folder of the same name,
+the one that was imaged is the window. For each one, in `OUTPUT/SPW-<n>_<field>/`:
 
 1. *The sky model*, `<stem>.skymodel.fits`: the cube's clean model, which holds
    the lines, plus the continuum image's clean model in every channel, in
@@ -567,9 +568,11 @@ The products are then named after the delivered images
 `<stem>` is the delivered image's name up to its kind, such as
 `member.uid___A001_X3621_X1f5d.HD_163296_sci.spw25`. `names.json` in each
 folder maps the names to WSClean's, and the task folders of
-`REAL/member.<uid>/` move up into `REAL`. A simulated window's image, in
+`REAL/member.<uid>/` move up into `REAL`; a folder of the same name already in
+`REAL` takes in their files. A simulated window's image, in
 `clean/<ms>/SPW-0_FIELD-0/` while it is made, moves up into the window's
-folder, its log and marker as `clean.log` and `clean.done`. `--dry-run` lists
+folder, its log and marker as `clean.log` and `clean.done`. A `.failed` marker
+beside a `.done` one of the same task is an earlier attempt's, and is removed. `--dry-run` lists
 the windows and the names and changes nothing.
 
 ### Provenance in the FITS headers

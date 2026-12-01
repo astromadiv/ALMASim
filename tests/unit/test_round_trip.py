@@ -304,6 +304,29 @@ def test_products_take_the_delivered_images_names_and_the_folders_flatten(tmp_pa
 
 
 @pytest.mark.unit
+def test_flattening_merges_into_an_earlier_attempts_folder(tmp_path):
+    real, sim = tmp_path / "real", tmp_path / "sim"
+    task = _task(real)
+    # an earlier failed attempt left an empty task folder and a .failed marker in REAL
+    (real / task.name).mkdir()
+    (real / f"{task.name}.failed").write_text("{}")
+    (window,) = trip.member_windows(real, _parameters())
+    assert window.task == task, "the imaged folder is the window, not the empty one"
+    trip.run_window(window, sim, _parameters(), _options(tmp_path), run=_fake_run([]))
+    (sim / task.name / "clean.failed").write_text("{}")
+
+    trip.name_products(real, sim, _parameters())
+
+    flat = real / task.name
+    assert (flat / f"{STEM}.cube.I.contsub.fits").is_file()
+    assert not (flat / task.name).exists(), "no folder nested in its namesake"
+    assert (real / f"{task.name}.done").is_file()
+    assert not (real / f"{task.name}.failed").exists()
+    assert not (sim / task.name / "clean.failed").exists()
+    assert trip.is_imaged(flat)
+
+
+@pytest.mark.unit
 def test_round_trip_lists_the_windows_and_names_on_a_dry_run(tmp_path, monkeypatch):
     real = tmp_path / "real"
     _task(real)

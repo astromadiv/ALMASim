@@ -161,15 +161,21 @@ def is_imaged(task: Path) -> bool:
 
 def member_windows(real: Path, parameters: pd.DataFrame) -> list[Window]:
     """The window task folders under ``real`` (at most one folder down) that a
-    delivered image's row names, in name order."""
+    delivered image's row names, in name order. Where a name has two folders
+    (one level apart), the imaged one is the window."""
     by_name: dict[str, pd.Series] = {}
     for _, row in parameters.iterrows():
         by_name.setdefault(member_task_name(row), row)
-    windows = []
+    tasks: dict[str, Path] = {}
     for task in sorted(p for p in (*real.glob("SPW-*"), *real.glob("*/SPW-*")) if p.is_dir()):
-        row = by_name.get(task.name)
-        if row is None:
+        if task.name not in by_name:
             continue
+        kept = tasks.get(task.name)
+        if kept is None or (is_imaged(task) and not is_imaged(kept)):
+            tasks[task.name] = task
+    windows = []
+    for name, task in sorted(tasks.items()):
+        row = by_name[name]
         stem = re.split(r"\.(?:cube|mfs)\.", str(row["image_filename"]))[0]
         windows.append(Window(task, int(row["spectral_window_id"]), str(row["field_name"]), stem))
     return windows
@@ -433,15 +439,36 @@ def _flatten(real: Path, sim_root: Path, stems: dict[str, str]) -> None:
         shutil.rmtree(window / "clean", ignore_errors=True)
     for nested in [p for p in real.glob("member.uid___*") if p.is_dir()]:
         for item in list(nested.iterdir()):
-            shutil.move(str(item), str(real / item.name))
+            _merge(item, real / item.name)
         nested.rmdir()
+    _drop_stale_failures(real)
 
 
 def _move_up(task: Path, window: Path) -> None:
     """A simulated window's image, log and marker from ``clean/<ms>/SPW-…`` into ``window``."""
     for item in list(task.iterdir()):
-        shutil.move(str(item), str(window / item.name))
+        _merge(item, window / item.name)
     for marker in (".log", ".done"):
         source = task.with_name(task.name + marker)
         if source.is_file():
-            shutil.move(str(source), str(window / f"clean{marker}"))
+            _merge(source, window / f"clean{marker}")
+    _drop_stale_failures(window)
+
+
+def _merge(source: Path, target: Path) -> None:
+    """Move ``source`` to ``target``; a folder that is already there takes in
+    ``source``'s items (a file of the same name is replaced) instead of
+    receiving ``source`` as a subfolder, which ``shutil.move`` would do."""
+    if source.is_dir() and target.is_dir():
+        for item in list(source.iterdir()):
+            _merge(item, target / item.name)
+        source.rmdir()
+    else:
+        shutil.move(str(source), str(target))
+
+
+def _drop_stale_failures(folder: Path) -> None:
+    """A ``<task>.failed`` marker beside a ``<task>.done`` is an earlier
+    attempt's; it would make the finished task look failed, so it goes."""
+    for done in folder.glob("*.done"):
+        done.with_suffix(".failed").unlink(missing_ok=True)
