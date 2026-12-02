@@ -861,6 +861,16 @@ def round_trip(
     task_memory_gb: float = typer.Option(
         48.0, "--task-memory-gb", help="Memory of each window's imaging (as image-from-ms's)."
     ),
+    task_timeout: float = typer.Option(
+        86400.0,
+        "--task-timeout",
+        min=1.0,
+        help=(
+            "Seconds a window's WSClean may run before it is stopped and the window "
+            "fails (as image-from-ms's). A cube of a few thousand channels on 16 cores "
+            "can take more than a day."
+        ),
+    ),
     casa_data_root: Path | None = typer.Option(
         None, "--casa-data-root", help="CASA runtime data (as simulation's)."
     ),
@@ -917,6 +927,7 @@ def round_trip(
             cores=cores,
             parallel=parallel,
             task_memory_gb=task_memory_gb,
+            task_timeout=task_timeout,
             casa_data_root=casa_data_root,
             wsclean_bin=wsclean_bin,
         )

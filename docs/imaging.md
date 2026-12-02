@@ -548,7 +548,9 @@ the one that was imaged is the window. For each one, in `OUTPUT/SPW-<n>_<field>/
 
 `--parallel` windows run at a time (default 4), each step in a process of its
 own on `--cores` cores (default 16): a job needs `--parallel` × `--cores` cores,
-and the memory of `--parallel` simulations. A window's log is
+and the memory of `--parallel` simulations. A window's WSClean is stopped,
+and the window fails, after `--task-timeout` seconds (default 86400): a cube of
+about 2000 channels on 16 cores can need more. A window's log is
 `OUTPUT/SPW-<n>_<field>.log`. A window whose folder exists in `OUTPUT` is left
 as it is: remove the folder to redo it. A simulation that runs past 6 hours is
 started once more. The command exits 1 when a window fails; the other windows

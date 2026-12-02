@@ -80,6 +80,7 @@ class RoundTripOptions:
     cores: int = 16
     parallel: int = 4
     task_memory_gb: float = 48.0
+    task_timeout: float = 86400.0
     casa_data_root: Path | None = None
     wsclean_bin: Path | None = None
     executable: Sequence[str] = field(default_factory=lambda: (sys.executable, "-m", "almasim.cli"))
@@ -242,7 +243,7 @@ def imaging_command(folder: Path, o: RoundTripOptions) -> list[str]:
         *("--num-cores", str(o.cores)),
         *("--max-cores-per-node", str(o.cores)),
         *("--task-memory-gb", str(o.task_memory_gb)),
-        *("--task-timeout", "86400"),
+        *("--task-timeout", f"{o.task_timeout:g}"),
         *("--backend", "sync"),
         "--overwrite-outputs",
     ]

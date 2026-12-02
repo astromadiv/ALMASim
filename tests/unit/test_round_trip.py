@@ -151,7 +151,12 @@ def test_a_window_is_simulated_and_imaged_as_the_real_one(tmp_path):
     (window,) = trip.member_windows(real, _parameters())
     calls: list[list[str]] = []
     options = _options(
-        tmp_path, noise_without="calibration", seed=7, cores=12, wsclean_bin=Path("/opt/wsclean")
+        tmp_path,
+        noise_without="calibration",
+        seed=7,
+        cores=12,
+        task_timeout=259200,
+        wsclean_bin=Path("/opt/wsclean"),
     )
 
     result = trip.run_window(window, sim, _parameters(), options, run=_fake_run(calls))
@@ -169,6 +174,7 @@ def test_a_window_is_simulated_and_imaged_as_the_real_one(tmp_path):
     assert imaging[1:3] == ["image", "image-from-ms"]
     assert {"--cube", "--uv-contsub", "--pbcor", "--header-beam"} <= set(imaging)
     assert imaging[imaging.index("--wsclean-bin") + 1] == "/opt/wsclean"
+    assert imaging[imaging.index("--task-timeout") + 1] == "259200"
     assert pd.read_csv(folder / "sim_parameters.csv")["image_n_pixels"].iloc[0] == 64
     assert not list(folder.glob("*.sim.h5")), "the simulation's HDF5 is not kept"
     assert "lines 2 Jy" in (sim / "SPW-25_NGC_1.log").read_text()
