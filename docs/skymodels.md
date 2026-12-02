@@ -107,7 +107,9 @@ image it was cleaned from, edge components included, which a division by the
 primary beam would amplify. A clean model holds no noise, and the real observation's
 calibration errors are part of it: such a simulation takes a noise model's
 thermal components only (`--noise-without calibration`; see
-[Noise Models](noise.md#noise-models)).
+[Noise Models](noise.md#noise-models)). `almasim image round-trip` builds such a
+cube from each imaged window of a member, simulates it and images the result
+([A member's round trip](imaging.md#a-members-round-trip)).
 
 Each cube is simulated with the metadata row of the observation its path names: a member OUS uid matches directly, and an execution block uid is looked up in the resolved products (`--products-csv`; by default the `*products*.csv` files next to `--metadata-path`), which give its member OUS. Every spectral window of an observation matches that row, so there is one run per cube, named after its MeasurementSet and window. A single cube whose path names no observation is used for the chosen rows. With `--input`, a non-external `--source-type` becomes `external-fits-cube`.
 

@@ -629,3 +629,30 @@ def test_create_backend_kubernetes_raises_when_unavailable():
             create_backend("kubernetes")
     finally:
         k8s_mod.KUBERNETES_AVAILABLE = original
+
+
+@pytest.mark.unit
+def test_a_forked_worker_takes_standard_streams_of_its_own(tmp_path, monkeypatch):
+    # A worker forked while a thread of the parent writes inherits that stream's
+    # buffer lock held, and its first flush would wait for ever.
+    import sys
+
+    from almasim.services.compute import local
+
+    inherited = (tmp_path / "out.log").open("w")
+    inherited.write("buffered by the parent, ")
+    monkeypatch.setattr(sys, "stdout", inherited)
+    monkeypatch.setattr(sys, "stderr", object())  # a stream without a file descriptor
+    kept = len(local._INHERITED_STREAMS)
+
+    local._fresh_standard_streams()
+
+    try:
+        assert sys.stdout is not inherited and sys.stdout.fileno() == inherited.fileno()
+        assert local._INHERITED_STREAMS[kept:] == [inherited], "kept, so never flushed"
+        print("written by the child")
+        sys.stdout.flush()
+        assert (tmp_path / "out.log").read_text() == "written by the child\n"
+    finally:
+        del local._INHERITED_STREAMS[kept:]
+        inherited.close()
