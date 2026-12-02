@@ -871,6 +871,15 @@ def round_trip(
             "can take more than a day."
         ),
     ),
+    simulation_timeout: float = typer.Option(
+        21600.0,
+        "--simulation-timeout",
+        min=1.0,
+        help=(
+            "Seconds a window's simulation may run before it is stopped and started "
+            "once more; a second overrun fails the window."
+        ),
+    ),
     casa_data_root: Path | None = typer.Option(
         None, "--casa-data-root", help="CASA runtime data (as simulation's)."
     ),
@@ -928,6 +937,7 @@ def round_trip(
             parallel=parallel,
             task_memory_gb=task_memory_gb,
             task_timeout=task_timeout,
+            simulation_timeout=simulation_timeout,
             casa_data_root=casa_data_root,
             wsclean_bin=wsclean_bin,
         )

@@ -206,11 +206,17 @@ def test_a_simulation_that_times_out_is_run_once_more(tmp_path):
     _task(real)
     (window,) = trip.member_windows(real, _parameters())
     calls: list[list[str]] = []
+    limits: list[float] = []
+    inner = _fake_run(calls, simulate=[124, 0])
 
-    again = trip.run_window(
-        window, sim, _parameters(), _options(tmp_path), run=_fake_run(calls, simulate=[124, 0])
-    )
+    def run(command, log, timeout):
+        limits.append(timeout)
+        return inner(command, log, timeout)
+
+    options = _options(tmp_path, simulation_timeout=43200)
+    again = trip.run_window(window, sim, _parameters(), options, run=run)
     assert again.state == "done" and [c[1] for c in calls].count("simulation") == 2
+    assert limits[:2] == [43200, 43200], "each attempt gets --simulation-timeout"
 
     calls.clear()
     twice = trip.run_window(

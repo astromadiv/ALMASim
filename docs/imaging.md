@@ -552,8 +552,10 @@ and the memory of `--parallel` simulations. A window's WSClean is stopped,
 and the window fails, after `--task-timeout` seconds (default 86400): a cube of
 about 2000 channels on 16 cores can need more. A window's log is
 `OUTPUT/SPW-<n>_<field>.log`. A window whose folder exists in `OUTPUT` is left
-as it is: remove the folder to redo it. A simulation that runs past 6 hours is
-started once more. The command exits 1 when a window fails; the other windows
+as it is: remove the folder to redo it. A simulation that runs past `--simulation-timeout`
+seconds (default 21600, 6 hours) is started once more, and a second overrun
+fails the window: a long-baseline window of about 1000 channels, four at a time
+on 16 cores each, can need more. The command exits 1 when a window fails; the other windows
 still run.
 
 The products are then named after the delivered images

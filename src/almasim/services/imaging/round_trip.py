@@ -42,7 +42,6 @@ CONTINUUM_MODEL = "wsclean-model.fits"
 NAMES_FILE = "names.json"
 """In a folder whose products are renamed: the WSClean name each file had."""
 
-SIMULATION_TIMEOUT_S = 6 * 3600.0
 """A window simulates in minutes to a couple of hours; a run past this is taken
 for a deadlocked worker pool and started once more."""
 
@@ -81,6 +80,7 @@ class RoundTripOptions:
     parallel: int = 4
     task_memory_gb: float = 48.0
     task_timeout: float = 86400.0
+    simulation_timeout: float = 6 * 3600.0
     casa_data_root: Path | None = None
     wsclean_bin: Path | None = None
     executable: Sequence[str] = field(default_factory=lambda: (sys.executable, "-m", "almasim.cli"))
@@ -261,7 +261,7 @@ def _simulate(
         out.write(write_sky_model(window.task, folder / f"{window.stem}.skymodel.fits") + "\n")
     code = _TIMED_OUT
     for _attempt in (1, 2):
-        code = run(simulation_command(window, folder, row, o), log, SIMULATION_TIMEOUT_S)
+        code = run(simulation_command(window, folder, row, o), log, o.simulation_timeout)
         if code != _TIMED_OUT:
             break
         for ms in folder.glob(f"{window.stem}.sim_*.ms"):
