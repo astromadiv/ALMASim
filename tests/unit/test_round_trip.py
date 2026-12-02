@@ -2,6 +2,7 @@
 
 import json
 import threading
+import time
 from pathlib import Path
 
 import numpy as np
@@ -379,3 +380,29 @@ def test_round_trip_exits_1_when_a_window_fails(tmp_path, monkeypatch):
     assert result.exit_code == 1, result.output
     assert "SPW-25_NGC_1: failed (the simulation exited with code 2)" in result.output
     assert "Round trip: 0 done, 0 skipped, 1 failed." in result.output
+
+
+def _alive(pid: int) -> bool:
+    stat = Path(f"/proc/{pid}/stat")
+    try:
+        return stat.read_text().split(")")[-1].split()[0] != "Z"
+    except FileNotFoundError:
+        return False
+
+
+@pytest.mark.parametrize("timeout", [0.5, None])
+def test_a_step_leaves_no_process_behind(tmp_path, timeout):
+    # The step starts a worker in the background, as a simulation's pool does,
+    # and either outlives the timeout or exits at once leaving the worker.
+    pidfile = tmp_path / "worker.pid"
+    tail = "sleep 60" if timeout else "true"
+    command = ["bash", "-c", f"sleep 60 & echo $! > {pidfile}; {tail}"]
+
+    code = trip._run(command, tmp_path / "step.log", timeout)
+
+    assert code == (124 if timeout else 0)
+    worker = int(pidfile.read_text())
+    deadline = time.monotonic() + 5
+    while _alive(worker) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert not _alive(worker)

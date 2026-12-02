@@ -555,7 +555,9 @@ about 2000 channels on 16 cores can need more. A window's log is
 as it is: remove the folder to redo it. A simulation that runs past `--simulation-timeout`
 seconds (default 21600, 6 hours) is started once more, and a second overrun
 fails the window: a long-baseline window of about 1000 channels, four at a time
-on 16 cores each, can need more. The command exits 1 when a window fails; the other windows
+on 16 cores each, can need more. Each step runs in a process group of its own,
+and every process in that group, workers included, is killed when the step ends
+or is stopped. The command exits 1 when a window fails; the other windows
 still run.
 
 The products are then named after the delivered images

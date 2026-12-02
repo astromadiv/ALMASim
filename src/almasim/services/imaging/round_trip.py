@@ -23,12 +23,15 @@ it replicates and flattens the folders.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -42,10 +45,8 @@ CONTINUUM_MODEL = "wsclean-model.fits"
 NAMES_FILE = "names.json"
 """In a folder whose products are renamed: the WSClean name each file had."""
 
-"""A window simulates in minutes to a couple of hours; a run past this is taken
-for a deadlocked worker pool and started once more."""
-
 _TIMED_OUT = 124
+"""The exit code ``_run`` gives a command stopped at its timeout, as ``timeout(1)`` does."""
 
 Runner = Callable[[Sequence[str], Path, float | None], int]
 """Runs a command with its output appended to a log file; returns the exit
@@ -183,15 +184,28 @@ def member_windows(real: Path, parameters: pd.DataFrame) -> list[Window]:
 
 
 def _run(command: Sequence[str], log: Path, timeout: float | None) -> int:
+    """Run ``command`` with its output appended to ``log``.
+
+    The command runs in a process group of its own. When it ends, or is stopped
+    at ``timeout``, every process left in that group is killed: a simulation's
+    worker pool would otherwise keep its cores and memory after its parent is
+    gone, and starve the windows that run next.
+    """
     with log.open("a") as out:
         out.write(f"$ {' '.join(command)}\n")
         out.flush()
+        process = subprocess.Popen(
+            list(command), stdout=out, stderr=subprocess.STDOUT, start_new_session=True
+        )
         try:
-            return subprocess.run(
-                list(command), stdout=out, stderr=subprocess.STDOUT, timeout=timeout, check=False
-            ).returncode
+            return process.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
             return _TIMED_OUT
+        finally:
+            # The group id is the leader's pid; it stays valid while any member lives.
+            with suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
 
 
 def _metadata_row(metadata: Path, member: str) -> int:
