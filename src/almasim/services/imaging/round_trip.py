@@ -11,9 +11,11 @@ those windows through three steps:
 2. *The simulation*: ``almasim simulation --visibilities-only --apparent-input``
    observes that cube with the member's metadata row and a noise model, and
    writes a MeasurementSet.
-3. *The image*: ``almasim image image-from-ms --cube --uv-contsub`` images that
-   MS on the grid, clean limits, weighting and beam of the real window's
-   delivered image (:func:`simulated_parameters`).
+3. *The image*: ``almasim image image-from-ms --cube`` images that MS on the
+   grid, clean limits, weighting and beam of the real window's delivered image
+   (:func:`simulated_parameters`), with the continuum fit the real window had
+   (:func:`real_line_channels`): the same line channels left out of it, or no
+   subtraction where the real cube keeps its continuum.
 
 The windows run several at a time, each step in a child process with its own
 cores. :func:`name_products` then names every product after the delivered image
@@ -150,6 +152,32 @@ def simulated_parameters(
     return out
 
 
+def product_stem(row: pd.Series) -> str:
+    """A window's product stem, from its delivered image's name: the name up to
+    its kind. A delivered image of several windows together (``…spw17_19_21``)
+    gives each of them the stem of its own window (``…spw17``)."""
+    stem = re.split(r"\.(?:cube|mfs)\.", str(row["image_filename"]))[0]
+    return re.sub(r"\.spw\d+(?:_\d+)+$", f".spw{int(row['spectral_window_id'])}", stem)
+
+
+_LINE_CHANNELS = re.compile(r"continuum subtracted from .*lines in channels (\S+)")
+
+
+def real_line_channels(task: Path) -> str | None:
+    """The line channels of the real window's continuum fit (``0~34;129~203``,
+    or ``none``), from its task log ``<task>.log``; None when the continuum was
+    not subtracted from its visibilities (the log's last word on it counts)."""
+    log = task.with_name(task.name + ".log")
+    channels: str | None = None
+    if log.is_file():
+        for line in log.read_text(errors="replace").splitlines():
+            if "continuum NOT subtracted" in line:
+                channels = None
+            elif match := _LINE_CHANNELS.search(line):
+                channels = match.group(1)
+    return channels
+
+
 def is_imaged(task: Path) -> bool:
     """Whether a window's task ended and left the cube's clean model."""
     if not task.with_name(task.name + ".done").is_file():
@@ -178,8 +206,9 @@ def member_windows(real: Path, parameters: pd.DataFrame) -> list[Window]:
     windows = []
     for name, task in sorted(tasks.items()):
         row = by_name[name]
-        stem = re.split(r"\.(?:cube|mfs)\.", str(row["image_filename"]))[0]
-        windows.append(Window(task, int(row["spectral_window_id"]), str(row["field_name"]), stem))
+        windows.append(
+            Window(task, int(row["spectral_window_id"]), str(row["field_name"]), product_stem(row))
+        )
     return windows
 
 
@@ -241,8 +270,9 @@ def simulation_command(window: Window, folder: Path, row: int, o: RoundTripOptio
     return command
 
 
-def imaging_command(folder: Path, o: RoundTripOptions) -> list[str]:
-    """``almasim image image-from-ms`` on ``folder``'s simulated MS, as the real window was."""
+def imaging_command(folder: Path, o: RoundTripOptions, line_channels: str | None) -> list[str]:
+    """``almasim image image-from-ms`` on ``folder``'s simulated MS, as the real window was:
+    its continuum fitted without ``line_channels`` and subtracted, or left in (None)."""
     command = [
         *o.executable,
         "image",
@@ -251,7 +281,11 @@ def imaging_command(folder: Path, o: RoundTripOptions) -> list[str]:
         str(folder / "clean"),
         "--cube",
         *("--max-cube-gb", "100000"),
-        "--uv-contsub",
+        *(
+            ("--no-uv-contsub",)
+            if line_channels is None
+            else ("--uv-contsub", "--line-channels", line_channels)
+        ),
         "--pbcor",
         "--header-beam",
         *("--num-cores", str(o.cores)),
@@ -307,7 +341,7 @@ def _image(
     simulated_parameters(pd.read_csv(rows_csv), real_parameters, window).to_csv(
         folder / "sim_parameters.csv", index=False
     )
-    code = run(imaging_command(folder, o), log, None)
+    code = run(imaging_command(folder, o, real_line_channels(window.task)), log, None)
     if code != 0 or not list(folder.glob("clean/*/SPW-*.done")):
         return f"imaging exited with code {code}"
     return None
@@ -322,23 +356,37 @@ def run_window(
     run: Runner | None = None,
 ) -> WindowResult:
     """One window's sky model, simulation and image, in ``sim_root/<window>``;
-    its log is ``sim_root/<window>.log``."""
+    its log is ``sim_root/<window>.log``.
+
+    A folder that is already there is left, with one exception: one holding a
+    finished simulation (its MS and ``sim_parameters.csv``) and no image is
+    imaged, so a window's image can be made again from the MS it has."""
     folder = sim_root / window.name
     if not is_imaged(window.task):
         return WindowResult(window.name, "skipped", "not imaged (no marker or clean model)")
-    if folder.exists():
+    simulated = folder.exists()
+    if simulated and (_has_image(folder) or not _has_simulation(folder)):
         return WindowResult(window.name, "skipped", f"{folder} exists; remove it to redo")
     sim_root.mkdir(parents=True, exist_ok=True)
     log = sim_root / f"{window.name}.log"
     try:
-        folder.mkdir()
+        folder.mkdir(exist_ok=True)
         runner = run or _run
-        error = _simulate(window, folder, o, log, runner) or _image(
+        error = (None if simulated else _simulate(window, folder, o, log, runner)) or _image(
             window, folder, real_parameters, o, log, runner
         )
     except (OSError, ValueError, KeyError) as exc:
         error = str(exc)
     return WindowResult(window.name, "failed" if error else "done", error or "")
+
+
+def _has_simulation(folder: Path) -> bool:
+    """Whether ``folder`` holds a simulation that ended: its MS and the rows written after it."""
+    return (folder / "sim_parameters.csv").is_file() and any(folder.glob("*.ms"))
+
+
+def _has_image(folder: Path) -> bool:
+    return (folder / "clean.done").is_file() or any(folder.glob("clean/*/SPW-*.done"))
 
 
 def run_member(
@@ -380,15 +428,24 @@ def _subtracted(log: Path) -> bool:
 
 
 def _rename(folder: Path, mapping: dict[str, str], dry_run: bool) -> list[tuple[str, str]]:
-    done = [(old, new) for old, new in mapping.items() if (folder / old).is_file()]
-    if done and not dry_run:
-        for old, new in done:
-            (folder / old).rename(folder / new)
-        names_path = folder / NAMES_FILE
-        names = json.loads(names_path.read_text()) if names_path.is_file() else {}
-        names.update({new: old for old, new in done})
+    """Give ``folder``'s products the names in ``mapping`` (WSClean name → product
+    name): a file still under its WSClean name, or under another product name
+    ``names.json`` recorded for it. Returns (present name, product name) pairs."""
+    names_path = folder / NAMES_FILE
+    names = json.loads(names_path.read_text()) if names_path.is_file() else {}
+    named = {old: new for new, old in names.items() if (folder / new).is_file()}
+    moves = []
+    for wsclean, new in mapping.items():
+        present = wsclean if (folder / wsclean).is_file() else named.get(wsclean)
+        if present is not None and present != new:
+            moves.append((wsclean, present, new))
+    if moves and not dry_run:
+        for wsclean, present, new in moves:
+            (folder / present).rename(folder / new)
+            names.pop(present, None)
+            names[new] = wsclean
         names_path.write_text(json.dumps(names, indent=1))
-    return done
+    return [(present, new) for _, present, new in moves]
 
 
 def name_products(
@@ -405,14 +462,20 @@ def name_products(
     from ``clean/<ms>/SPW-0_FIELD-0/`` into the window's folder, and the real
     tasks from ``real/member.<uid>/`` into ``real``.
 
-    Returns ``(folder, WSClean name, product name)`` for each file renamed, or,
+    A product that already has a name takes the one its window's stem gives
+    it, when the two differ; a simulated window already flattened is named in
+    its own folder, from its ``clean.log``.
+
+    Returns ``(folder, present name, product name)`` for each file renamed, or,
     with ``dry_run``, that would be.
     """
     stems, fields = _stems(parameters)
     renamed: list[tuple[Path, str, str]] = []
 
-    def rename(folder: Path, stem: str, kinds: Sequence[str], tag: str = "") -> None:
-        contsub = _subtracted(folder.with_name(folder.name + ".log"))
+    def rename(
+        folder: Path, stem: str, kinds: Sequence[str], tag: str = "", log: Path | None = None
+    ) -> None:
+        contsub = _subtracted(log or folder.with_name(folder.name + ".log"))
         mapping: dict[str, str] = {}
         for kind in kinds:
             mapping.update(_product_names(stem, kind, tag, contsub and kind == "cube"))
@@ -427,8 +490,11 @@ def name_products(
             spws = "_".join(str(s) for s in sorted({spw for spw, _ in windows}))
             rename(task, f"{member_field}.spw{spws}", ("cont",))
     for window in sorted(p for p in sim_root.glob("SPW-*") if p.is_dir() and p.name in stems):
-        for task in sorted(p for p in window.glob("clean/*/SPW-*") if p.is_dir()):
+        tasks = sorted(p for p in window.glob("clean/*/SPW-*") if p.is_dir())
+        for task in tasks:
             rename(task, stems[window.name], ("cube", "mfs"), ".sim")
+        if not tasks:
+            rename(window, stems[window.name], ("cube", "mfs"), ".sim", window / "clean.log")
     if not dry_run:
         _flatten(real, sim_root, stems)
     return renamed
@@ -440,7 +506,7 @@ def _stems(parameters: pd.DataFrame) -> tuple[dict[str, str], dict[str, list[tup
     fields: dict[str, list[tuple[int, str]]] = {}
     for _, row in parameters.iterrows():
         name = member_task_name(row)
-        stem = re.split(r"\.(?:cube|mfs)\.", str(row["image_filename"]))[0]
+        stem = product_stem(row)
         stems.setdefault(name, stem)
         fields.setdefault(name.split("_", 1)[1], []).append((int(row["spectral_window_id"]), stem))
     return stems, fields

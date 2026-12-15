@@ -808,6 +808,7 @@ class ImageFromMsOptions:
     uv_contsub: bool | None
     contsub_order: int
     pipeline_line_free: bool
+    line_channels: str | None
     spectral_sampling: float
     velocity_resolution: float
     max_cube_gb: float
@@ -902,13 +903,15 @@ def round_trip(
 ) -> None:
     """Simulate each imaged window's clean model and image the result as the real data.
 
-    For every window of a member imaged with the continuum subtracted from the
-    visibilities: its sky model (the cube's clean model plus the continuum
-    image's, in Jy/pixel, as the antennas saw it), the simulated MS of that
-    model (simulation --visibilities-only --apparent-input) and the image of
-    that MS on the delivered image's grid, clean limits and beam. A window
-    whose folder exists in OUTPUT is left as it is; a window's log is
-    OUTPUT/SPW-<n>_<field>.log. Exits 1 when a window fails.
+    For every window of a member imaged with --cube --uv-contsub: its sky model
+    (the cube's clean model plus the continuum image's, in Jy/pixel, as the
+    antennas saw it), the simulated MS of that model (simulation
+    --visibilities-only --apparent-input) and the image of that MS on the
+    delivered image's grid, clean limits and beam, its continuum fitted
+    without the line channels of the real window's fit, or left in where the
+    real cube keeps it. A window whose folder exists in OUTPUT is left as it
+    is, unless it holds the simulated MS and no image: that one is imaged. A
+    window's log is OUTPUT/SPW-<n>_<field>.log. Exits 1 when a window fails.
     """
     from ..services.imaging import round_trip as trip
     from ..services.imaging.image_headers import read_parameters
@@ -1265,6 +1268,17 @@ def image_from_ms(
         ),
         rich_help_panel="Continuum subtraction",
     ),
+    line_channels: str | None = typer.Option(
+        None,
+        "--line-channels",
+        help=(
+            "The line channels of --uv-contsub's continuum fit, as ranges of the window's "
+            "channels (0~34;129~203, or none): every other usable channel is line-free and "
+            "no line is searched for. It applies to every task of the run. A task log's "
+            "'lines in channels' gives the ranges another image of the window used."
+        ),
+        rich_help_panel="Continuum subtraction",
+    ),
     spectral_sampling: float = typer.Option(
         2.0,
         "--spectral-sampling",
@@ -1493,6 +1507,7 @@ def _image_from_ms_options(o: ImageFromMsOptions) -> tuple[ImagingOptions, ExecO
         uv_contsub=bool(o.uv_contsub),
         contsub_order=o.contsub_order,
         pipeline_line_free=o.pipeline_line_free,
+        line_channels=o.line_channels,
         ous_index=str(o.ous_index) if o.ous_index is not None else None,
         join_channels=o.join_channels,
         continuum_restart=o.continuum_restart,
@@ -1858,6 +1873,7 @@ def image_set(
         casa_data_root=None,
         contsub_order=1,
         pipeline_line_free=False,
+        line_channels=None,
         spectral_sampling=2.0,
         velocity_resolution=0.0,
         max_cube_gb=4.0,

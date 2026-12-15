@@ -561,13 +561,15 @@ $ almasim image alma-selfcal [OPTIONS] {root}
 
 Simulate each imaged window's clean model and image the result as the real data.
 
-For every window of a member imaged with the continuum subtracted from the
-visibilities: its sky model (the cube's clean model plus the continuum
-image's, in Jy/pixel, as the antennas saw it), the simulated MS of that
-model (simulation --visibilities-only --apparent-input) and the image of
-that MS on the delivered image's grid, clean limits and beam. A window
-whose folder exists in OUTPUT is left as it is; a window's log is
-OUTPUT/SPW-<n>_<field>.log. Exits 1 when a window fails.
+For every window of a member imaged with --cube --uv-contsub: its sky model
+(the cube's clean model plus the continuum image's, in Jy/pixel, as the
+antennas saw it), the simulated MS of that model (simulation
+--visibilities-only --apparent-input) and the image of that MS on the
+delivered image's grid, clean limits and beam, its continuum fitted
+without the line channels of the real window's fit, or left in where the
+real cube keeps it. A window whose folder exists in OUTPUT is left as it
+is, unless it holds the simulated MS and no image: that one is imaged. A
+window's log is OUTPUT/SPW-<n>_<field>.log. Exits 1 when a window fails.
 
 **Usage**:
 
@@ -666,6 +668,7 @@ $ almasim image image-from-ms [OPTIONS] {imaging_parameters} {output_directory}
 * `--uv-contsub / --no-uv-contsub`: Subtract the continuum from the visibilities before imaging (CASA uvcontsub): line channels are found on the source spectrum, the continuum is fitted per visibility over the others. The continuum image is made from the fitted continuum and every cube product holds only the lines. Needs --cube and --single-window-ms; replaces --contsub. On by default whenever --cube and --single-window-ms are given without --contsub.
 * `--contsub-order <int range>`: Continuum polynomial order for --contsub and --uv-contsub: 0 (constant) or 1 (linear, default).  [default: 1; 0<=x<=1]
 * `--pipeline-line-free / --no-pipeline-line-free`: Also leave out of the line-free channels of --uv-contsub and --selfcal the channels the ALMA pipeline's cont.dat calls line (read from the member's calibration/*auxproducts.tgz, found through the ous_index.csv): a channel is line-free only when both call it continuum. Off by default.  [default: no-pipeline-line-free]
+* `--line-channels <str>`: The line channels of --uv-contsub's continuum fit, as ranges of the window's channels (0~34;129~203, or none): every other usable channel is line-free and no line is searched for. It applies to every task of the run. A task log's 'lines in channels' gives the ranges another image of the window used.
 * `--spectral-sampling <float range>`: Cube channels per spectral resolution element (the spectral counterpart of --beam-sampling). 2 keeps the native channels of ALMA's Hanning-smoothed windows; 1 halves them.  [default: 2.0; x>=1e-06]
 * `--velocity-resolution <float range>`: Narrowest cube channel in km/s at the window's reference frequency (0: no limit).  [default: 0.0; x>=0.0]
 * `--max-cube-gb <float range>`: Largest cube per product in GB (32-bit pixels): windows imaged on large grids get fewer, wider channels. Channel counts are divisors of the native count, so every cube channel averages the same number of native channels.  [default: 4.0; x>=0.001]

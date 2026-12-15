@@ -86,6 +86,23 @@ def test_pipeline_line_free_needs_a_line_free_selection():
     ImagingOptions(pipeline_line_free=True, selfcal=SelfcalOptions(("inf",))).validate()
 
 
+def test_line_channels_need_uv_contsub_and_replace_the_search():
+    cube = {"cube": CubeOptions(), "cube_products": ("image",)}
+    with pytest.raises(ValueError, match="--line-channels needs --uv-contsub"):
+        ImagingOptions(line_channels="0~3", **cube).validate()
+    with pytest.raises(ValueError, match="drop --pipeline-line-free"):
+        ImagingOptions(
+            uv_contsub=True, line_channels="0~3", pipeline_line_free=True, **cube
+        ).validate()
+    with pytest.raises(ValueError, match="ranges like 0~10;20~30, or none"):
+        ImagingOptions(uv_contsub=True, line_channels="0-3", **cube).validate()
+    for text in ("0~3;7;20~30", "none", ""):
+        options = ImagingOptions(uv_contsub=True, line_channels=text, **cube)
+        options.validate()
+        assert options.task_kwargs()["line_channels"] == text
+    assert ImagingOptions().task_kwargs()["line_channels"] is None
+
+
 def test_exec_options_validate():
     ExecOptions().validate()
     with pytest.raises(ValueError, match="sync, slurm"):

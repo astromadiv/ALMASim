@@ -36,7 +36,17 @@ def _parameters(spws=(25,)):
     )
 
 
-def _task(real: Path, spw=25, *, done=True, nested=True) -> Path:
+SUBTRACTED = (
+    "# continuum subtracted from DATA (order 1, 9.5 s): 2 of 3 channels line-free "
+    "(3 in the window), lines in channels 1~1\n"
+)
+KEPT = (
+    "# continuum NOT subtracted from the visibilities: only 0 of 3 usable channels are "
+    "line-free; the cube keeps the continuum\n"
+)
+
+
+def _task(real: Path, spw=25, *, done=True, nested=True, log=SUBTRACTED) -> Path:
     base = real / "member.uid___A001_X1_X3" if nested else real
     task = base / f"SPW-{spw}_NGC_1"
     task.mkdir(parents=True)
@@ -49,7 +59,7 @@ def _task(real: Path, spw=25, *, done=True, nested=True) -> Path:
     fits.writeto(task / trip.CONTINUUM_MODEL, continuum)
     for name in ("wsclean-cube-image.fits", "wsclean-cube-image.pbcor.fits", "wsclean-image.fits"):
         (task / name).write_text("x")
-    task.with_name(task.name + ".log").write_text("# continuum subtracted from the visibilities\n")
+    task.with_name(task.name + ".log").write_text(log)
     if done:
         task.with_name(task.name + ".done").write_text("{}")
     return task
@@ -82,7 +92,9 @@ def _fake_run(calls, *, simulate=0, image=0):
         task = Path(command[4]) / "sim_0.ms" / "SPW-0_FIELD-0"
         task.mkdir(parents=True)
         (task / "wsclean-cube-image.fits").write_text("x")
-        task.with_name(task.name + ".log").write_text("continuum subtracted from the data\n")
+        task.with_name(task.name + ".log").write_text(
+            SUBTRACTED if "--uv-contsub" in command else "# imaged\n"
+        )
         if image == 0:
             task.with_name(task.name + ".done").write_text("{}")
         return image
@@ -174,11 +186,82 @@ def test_a_window_is_simulated_and_imaged_as_the_real_one(tmp_path):
     assert compute[1:3] == ["image", "compute-parameters"]
     assert imaging[1:3] == ["image", "image-from-ms"]
     assert {"--cube", "--uv-contsub", "--pbcor", "--header-beam"} <= set(imaging)
+    assert imaging[imaging.index("--line-channels") + 1] == "1~1", "the real fit's line channels"
     assert imaging[imaging.index("--wsclean-bin") + 1] == "/opt/wsclean"
     assert imaging[imaging.index("--task-timeout") + 1] == "259200"
     assert pd.read_csv(folder / "sim_parameters.csv")["image_n_pixels"].iloc[0] == 64
     assert not list(folder.glob("*.sim.h5")), "the simulation's HDF5 is not kept"
     assert "lines 2 Jy" in (sim / "SPW-25_NGC_1.log").read_text()
+
+
+@pytest.mark.unit
+def test_the_real_windows_log_says_which_channels_its_fit_left_out(tmp_path):
+    task = _task(tmp_path, log="# nothing about the continuum\n")
+    log = task.with_name(task.name + ".log")
+    assert trip.real_line_channels(task) is None
+
+    log.write_text(SUBTRACTED.replace("1~1", "0~34;129~203"))
+    assert trip.real_line_channels(task) == "0~34;129~203"
+    log.write_text(SUBTRACTED.replace("1~1", "none"))
+    assert trip.real_line_channels(task) == "none"
+    log.write_text(SUBTRACTED + KEPT)
+    assert trip.real_line_channels(task) is None, "the last attempt's word counts"
+    log.write_text(KEPT + SUBTRACTED)
+    assert trip.real_line_channels(task) == "1~1"
+    log.unlink()
+    assert trip.real_line_channels(task) is None
+
+
+@pytest.mark.unit
+def test_a_window_whose_real_cube_keeps_the_continuum_is_imaged_with_it(tmp_path):
+    real, sim = tmp_path / "real", tmp_path / "sim"
+    _task(real, log=KEPT)
+    (window,) = trip.member_windows(real, _parameters())
+    calls: list[list[str]] = []
+
+    trip.run_window(window, sim, _parameters(), _options(tmp_path), run=_fake_run(calls))
+    trip.name_products(real, sim, _parameters())
+
+    imaging = calls[-1]
+    assert "--no-uv-contsub" in imaging
+    assert "--uv-contsub" not in imaging and "--line-channels" not in imaging
+    assert (real / "SPW-25_NGC_1" / f"{STEM}.cube.I.fits").is_file()
+    assert (sim / "SPW-25_NGC_1" / f"{STEM}.cube.I.sim.fits").is_file(), "named as the real one"
+
+
+@pytest.mark.unit
+def test_a_simulated_window_without_an_image_is_imaged_from_the_ms_it_has(tmp_path):
+    real, sim = tmp_path / "real", tmp_path / "sim"
+    _task(real)
+    (window,) = trip.member_windows(real, _parameters())
+    calls: list[list[str]] = []
+    run = _fake_run(calls)
+    trip.run_window(window, sim, _parameters(), _options(tmp_path), run=run)
+    trip.name_products(real, sim, _parameters())
+    (window,) = trip.member_windows(real, _parameters())  # its folder moved up into real
+    folder = sim / "SPW-25_NGC_1"
+    assert trip.run_window(window, sim, _parameters(), _options(tmp_path), run=run).state == (
+        "skipped"
+    ), "it has an image"
+
+    for name in ("clean.done", "clean.log", trip.NAMES_FILE, f"{STEM}.cube.I.sim.contsub.fits"):
+        (folder / name).unlink()
+    calls.clear()
+    again = trip.run_window(window, sim, _parameters(), _options(tmp_path), run=run)
+
+    assert again.state == "done"
+    assert [c[1:3] for c in calls] == [
+        ["image", "compute-parameters"],
+        ["image", "image-from-ms"],
+    ], "no second simulation"
+    trip.name_products(real, sim, _parameters())
+    assert (folder / f"{STEM}.cube.I.sim.contsub.fits").is_file()
+    assert (folder / "clean.done").is_file() and not (folder / "clean").exists()
+
+    (folder / "sim_parameters.csv").unlink()
+    (folder / "clean.done").unlink()
+    left = trip.run_window(window, sim, _parameters(), _options(tmp_path), run=run)
+    assert left.state == "skipped", "a simulation that did not end is not imaged"
 
 
 @pytest.mark.unit
@@ -314,6 +397,40 @@ def test_products_take_the_delivered_images_names_and_the_folders_flatten(tmp_pa
     assert (simulated / f"{STEM}.cube.I.sim.contsub.fits").is_file()
     assert (simulated / "clean.done").is_file() and not (simulated / "clean").exists()
     assert trip.is_imaged(flat), "the renamed window can be simulated again"
+
+
+@pytest.mark.unit
+def test_windows_of_one_delivered_image_take_their_own_stems(tmp_path):
+    real, sim = tmp_path / "real", tmp_path / "sim"
+    together = _parameters((25, 27))
+    together["image_filename"] = "member.uid___A001_X1_X3.NGC_1_sci.spw25_27.mfs.A.pbcor.fits"
+    for spw in (25, 27):
+        _task(real, spw)
+    windows = trip.member_windows(real, together)
+    assert [w.stem for w in windows] == [STEM, STEM.replace("spw25", "spw27")]
+
+    # products named when both windows had the delivered image's stem take their own
+    shared = "member.uid___A001_X1_X3.NGC_1_sci.spw25_27"
+    trip.run_window(windows[0], sim, together, _options(tmp_path), run=_fake_run([]))
+    trip.name_products(real, sim, together)
+    for folder, tag in ((real / "SPW-25_NGC_1", ""), (sim / "SPW-25_NGC_1", ".sim")):
+        old, new = (f"{s}.cube.I{tag}.contsub.fits" for s in (shared, STEM))
+        (folder / new).rename(folder / old)
+        names = json.loads((folder / trip.NAMES_FILE).read_text())
+        names[old] = names.pop(new)
+        (folder / trip.NAMES_FILE).write_text(json.dumps(names))
+
+    renamed = trip.name_products(real, sim, together)
+
+    assert sorted((folder.parent.name, old, new) for folder, old, new in renamed) == [
+        ("real", f"{shared}.cube.I.contsub.fits", f"{STEM}.cube.I.contsub.fits"),
+        ("sim", f"{shared}.cube.I.sim.contsub.fits", f"{STEM}.cube.I.sim.contsub.fits"),
+    ]
+    assert (sim / "SPW-25_NGC_1" / f"{STEM}.cube.I.sim.contsub.fits").is_file()
+    names = json.loads((real / "SPW-25_NGC_1" / trip.NAMES_FILE).read_text())
+    assert names[f"{STEM}.cube.I.contsub.fits"] == "wsclean-cube-image.fits"
+    assert f"{shared}.cube.I.contsub.fits" not in names
+    assert trip.name_products(real, sim, together) == [], "named once"
 
 
 @pytest.mark.unit

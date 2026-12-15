@@ -7,10 +7,13 @@ Frozen and picklable: the driver builds them once from the command line,
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
 from almasim.services.imaging.wsclean_plan import CUBE_PRODUCTS, CubeOptions
+
+_LINE_CHANNELS = re.compile(r"\s*(none|\d+(~\d+)?(;\d+(~\d+)?)*)?\s*", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -49,6 +52,8 @@ class ImagingOptions:
     # line-free channels; its member from ``ous_index`` (None: the nearest).
     pipeline_line_free: bool = False
     ous_index: str | None = None
+    # The line channels of --uv-contsub's fit ("0~10;20~30", "none"), in place of a search.
+    line_channels: str | None = None
     join_channels: bool = False
     continuum_restart: bool = False
     cube_line_mask: bool = False
@@ -82,12 +87,23 @@ class ImagingOptions:
             raise ValueError(
                 "--pipeline-line-free needs --uv-contsub, --selfcal or --aggregate-continuum"
             )
+        self._validate_line_channels()
         if self.uv_contsub and not self.single_window:
             raise ValueError("--uv-contsub needs --single-window-ms: it edits the copy")
         if self.aggregate_continuum and not (self.continuum and self.single_window):
             raise ValueError("--aggregate-continuum needs --continuum and --single-window-ms")
         if not self.continuum and self.cube is None:
             raise ValueError("--no-continuum needs --cube: there would be nothing to image")
+
+    def _validate_line_channels(self) -> None:
+        if self.line_channels is None:
+            return
+        if not self.uv_contsub:
+            raise ValueError("--line-channels needs --uv-contsub")
+        if self.pipeline_line_free:
+            raise ValueError("--line-channels gives the line channels: drop --pipeline-line-free")
+        if not _LINE_CHANNELS.fullmatch(self.line_channels):
+            raise ValueError("--line-channels takes ranges like 0~10;20~30, or none")
 
     def task_kwargs(self, casa_data: str | None = None) -> dict[str, Any]:
         """``run_wsclean_task`` keyword arguments shared by every task."""
@@ -99,6 +115,7 @@ class ImagingOptions:
             "uv_contsub_order": self.contsub_order if self.uv_contsub else None,
             "pipeline_line_free": self.pipeline_line_free,
             "ous_index": self.ous_index,
+            "line_channels": self.line_channels,
             "selfcal_solints": list(self.selfcal.solints) or None,
             "selfcal_min_snr": self.selfcal.min_snr,
             "casa_data": casa_data,

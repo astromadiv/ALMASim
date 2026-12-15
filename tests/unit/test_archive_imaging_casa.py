@@ -132,6 +132,34 @@ def test_subtract_uv_continuum_skips_without_rows_or_line_free_channels(fake_cas
 
 
 @pytest.mark.unit
+def test_subtract_uv_continuum_takes_the_line_channels_it_is_given(fake_casacore, monkeypatch):
+    fake_casacore["x.ms"] = ms = _ms(_visibilities())
+    monkeypatch.setattr(
+        imaging_cont_dat, "pipeline_line_channels", lambda *a: pytest.fail("cont.dat is not read")
+    )
+
+    result = imaging_uv_contsub.subtract_uv_continuum(
+        "x.ms", line_channels="0~3;28~37;60", pipeline_ms="x.ms"
+    )
+
+    assert result["line_ranges"] == "0~3;28~37;60~60", "the given channels, nothing searched"
+    assert result["line_free_channels"] == 64 - 15 and "cont_dat" not in result
+    line = ms.columns[imaging_products.LINE_COLUMN]
+    assert np.abs(line[:, 30:36].real - 1.5).max() < 0.05, "the line stays in LINE_DATA"
+
+    assert (
+        imaging_uv_contsub.subtract_uv_continuum("x.ms", line_channels="none")["line_free_channels"]
+        == 64
+    )
+    skipped = imaging_uv_contsub.subtract_uv_continuum("x.ms", line_channels="5~63")
+    assert "only 5 of 64 usable channels are line-free" in skipped["skipped"]
+    with pytest.raises(ValueError, match="60~64 is outside the window's 0~63"):
+        imaging_uv_contsub.subtract_uv_continuum("x.ms", line_channels="60~64")
+    with pytest.raises(ValueError, match="'a~b' is not a~b"):
+        imaging_uv_contsub.subtract_uv_continuum("x.ms", line_channels="a~b")
+
+
+@pytest.mark.unit
 def test_subtract_uv_continuum_leaves_out_the_pipeline_line_channels(fake_casacore, monkeypatch):
     data = _visibilities()  # a line in channels 30-35
     fake_casacore["x.ms"] = ms = _ms(data)

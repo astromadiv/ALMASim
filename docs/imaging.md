@@ -319,6 +319,12 @@ lists every option.
   source spectrum (every row's visibilities averaged per channel) and fits
   the continuum over the others; the task log's "lines in channels" lists
   them.
+- `--line-channels 0~34;129~203` gives the fit of `--uv-contsub` its line
+  channels, as ranges of the window's channels (`none`: no line): every other
+  usable channel is line-free and no line is searched for, on the spectrum or
+  in `cont.dat`. It applies to every task of the run. With the ranges a task
+  log's "lines in channels" lists, a second MS of a window (a simulation of
+  it) gets the fit the first one had.
 - `--pipeline-line-free` (off by default) also leaves out of the line-free
   channels of `--uv-contsub` and `--selfcal` the channels the ALMA pipeline
   calls line: a channel is line-free only when both ALMASim and the
@@ -541,10 +547,14 @@ the one that was imaged is the window. For each one, in `OUTPUT/SPW-<n>_<field>/
    and the `--noise-model` ([Simulation Workflow](simulation.md)). A clean
    model holds the real observation's calibration errors:
    `--noise-without calibration` leaves the noise model's own out.
-3. *The image*: `image-from-ms --cube --uv-contsub --pbcor --header-beam` on
-   that MS, with the grid, clean limits, weighting and beams of the real
-   window's delivered images (`--headers`). The phase centre is the simulated
-   MS's, where the sky model is centred.
+3. *The image*: `image-from-ms --cube --pbcor --header-beam` on that MS, with
+   the grid, clean limits, weighting and beams of the real window's delivered
+   images (`--headers`). The phase centre is the simulated MS's, where the sky
+   model is centred. The continuum is treated as the real window's was, read
+   from its task log `REAL/SPW-<n>_<field>.log`: where the real fit subtracted
+   it, `--uv-contsub --line-channels` with the line channels that fit left out
+   (its "lines in channels"); where the real cube keeps the continuum (too few
+   line-free channels), `--no-uv-contsub`, and the simulated cube keeps it too.
 
 `--parallel` windows run at a time (default 4), each step in a process of its
 own on `--cores` cores (default 16): a job needs `--parallel` × `--cores` cores,
@@ -552,7 +562,10 @@ and the memory of `--parallel` simulations. A window's WSClean is stopped,
 and the window fails, after `--task-timeout` seconds (default 86400): a cube of
 about 2000 channels on 16 cores can need more. A window's log is
 `OUTPUT/SPW-<n>_<field>.log`. A window whose folder exists in `OUTPUT` is left
-as it is: remove the folder to redo it. A simulation that runs past `--simulation-timeout`
+as it is: remove the folder to redo it. To image a window again from the MS it
+has, remove its image instead (the FITS products, `names.json`, `clean.log` and
+`clean.done`): a folder holding the simulated MS and `sim_parameters.csv` and
+no `clean.done` is imaged, not simulated. A simulation that runs past `--simulation-timeout`
 seconds (default 21600, 6 hours) is started once more, and a second overrun
 fails the window: a long-baseline window of about 1000 channels, four at a time
 on 16 cores each, can need more. Each step runs in a process group of its own,
@@ -569,10 +582,14 @@ The products are then named after the delivered images
 | Its primary-beam corrected cube, clean model, residual | `<stem>.cube.I.contsub.pbcor.fits`, `.contsub.model.fits`, `.contsub.residual.fits` |
 | A window's continuum image | `<stem>.mfs.I.fits` |
 | The continuum of a field's windows together | `<member>.<field>_sci.spw<list>.cont.I.fits` |
+| A window's cube that keeps its continuum | `<stem>.cube.I.fits` |
 | A simulated window's products | the same with `.sim` after `.I`: `<stem>.cube.I.sim.contsub.fits` |
 
 `<stem>` is the delivered image's name up to its kind, such as
-`member.uid___A001_X3621_X1f5d.HD_163296_sci.spw25`. `names.json` in each
+`member.uid___A001_X3621_X1f5d.HD_163296_sci.spw25`. Where the member's
+delivered image covers several windows together (`…_sci.spw17_19_21_23`), each
+window's stem names its own window (`…_sci.spw17`). A product that already has
+another name takes this one. `names.json` in each
 folder maps the names to WSClean's, and the task folders of
 `REAL/member.<uid>/` move up into `REAL`; a folder of the same name already in
 `REAL` takes in their files. A simulated window's image, in

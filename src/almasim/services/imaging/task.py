@@ -87,6 +87,7 @@ def run_wsclean_task(  # noqa: C901
     uv_contsub_order: int | None = None,
     pipeline_line_free: bool = False,
     ous_index: str | None = None,
+    line_channels: str | None = None,
     selfcal_solints: Sequence[str] | None = None,
     selfcal_min_snr: float = 20.0,
     casa_data: str | None = None,
@@ -134,6 +135,10 @@ def run_wsclean_task(  # noqa: C901
     execution block belongs to in ``ous_index`` (default: the
     ``ous_index.csv`` nearest above the MS). The log says how many line
     channels it added, or why it was not used.
+
+    With ``line_channels`` (``0~10;20~30`` or ``none``) the continuum fit of
+    ``uv_contsub_order`` takes those channels as the lines and searches for
+    none itself.
 
     With ``selfcal_solints`` (needs ``single_window`` and a continuum
     command) the single-window MS is phase self-calibrated first, one round
@@ -364,6 +369,7 @@ def run_wsclean_task(  # noqa: C901
                         log=log,
                         pipeline_ms=pipeline_ms,
                         ous_index=ous_index,
+                        line_channels=line_channels,
                     )
         after_images = None
         if noise_products and selfcal.get("applied") and single_window_ms is not None:
@@ -545,6 +551,7 @@ def _subtract_uv_continuum_step(
     log,
     pipeline_ms: str | None = None,
     ous_index: str | None = None,
+    line_channels: str | None = None,
 ) -> tuple[list[list[str]], dict[str, object] | None]:
     """Run ``subtract_uv_continuum`` and point the commands at its columns.
 
@@ -560,9 +567,13 @@ def _subtract_uv_continuum_step(
             log_path=log.name,
             pipeline_ms=pipeline_ms,
             ous_index=ous_index,
+            line_channels=line_channels,
         )
     except Exception as exc:
         raise task.fail(f"Could not subtract the continuum from the visibilities: {exc}") from exc
+    if line_channels is not None:
+        log.write(f"# continuum fit: line channels given ({line_channels})\n")
+        task.note(f"continuum fit: line channels given ({line_channels})")
     if "cont_dat" in fit:
         log.write(f"# continuum fit: {cont_dat_log(fit)}\n")
         task.note(f"continuum fit: {cont_dat_log(fit)}")
