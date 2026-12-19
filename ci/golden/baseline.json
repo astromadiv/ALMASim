@@ -4,15 +4,15 @@
     "sha256": "c96c2ab387d9ca3883efe1d7438a748e0a2f69844bde6b401278800f59bc7019"
   },
   "baseline": {
-    "url": "https://github.com/astromadiv/ALMASim/releases/download/golden-baseline-v18/golden-baseline-v18.tar.gz",
-    "sha256": "8107e1eb1434319c2e5e85d53fda418921b61fd74ed7bf953296e090c027822e",
-    "version": "v18",
-    "source": "workflow run 43290341162, commit dc7c4a7e; MADIV-28: A diverged continuum clean is reported, not measured as noise (#567)"
+    "url": "https://github.com/astromadiv/ALMASim/releases/download/golden-baseline-v19/golden-baseline-v19.tar.gz",
+    "sha256": "65e429f17aa545b74ad498e0c7fdacae9f00e60ba174fa257f3a4109ee7fba4a",
+    "version": "v19",
+    "source": "workflow run 50489441736, commit 27f5af71; pandas 3.1 reads the metadata CSV floats exactly as written: BMAJ, BMIN, CDELT1, CDELT2 and sim_params change in the last digits (#640)"
   },
   "simulation_baseline": {
-    "url": "https://github.com/astromadiv/ALMASim/releases/download/golden-baseline-v18/golden-simulation-v18.tar.gz",
-    "sha256": "c3074f94447110916d25772a5f1e86361eaf83904266348e34377b2aaa8f010f",
-    "version": "v18",
-    "source": "workflow run 43290341162, commit dc7c4a7e; MADIV-28: Correlate averaged channels' noise at both lags exactly (#564)"
+    "url": "https://github.com/astromadiv/ALMASim/releases/download/golden-baseline-v19/golden-simulation-v19.tar.gz",
+    "sha256": "65bf0673428002f7dbc91252e0db35adf8588eb503b1de60c417805120990e78",
+    "version": "v19",
+    "source": "workflow run 50489441736, commit 27f5af71; pandas 3.1 reads the metadata CSV floats exactly as written: BMAJ, BMIN, CDELT1, CDELT2 and sim_params change in the last digits (#640)"
   }
 }

@@ -22,7 +22,7 @@ dependencies = [
     "httpx",
     "pyvo",
     "numpy",
-    "pandas",
+    "pandas>=3.1.1",
     "matplotlib",
     "tqdm",
     "scipy",
