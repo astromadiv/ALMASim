@@ -132,6 +132,40 @@ def test_subtract_uv_continuum_skips_without_rows_or_line_free_channels(fake_cas
 
 
 @pytest.mark.unit
+def test_a_window_full_of_lines_takes_the_pipelines_continuum_ranges_alone(
+    fake_casacore, monkeypatch
+):
+    fake_casacore["x.ms"] = ms = _ms(_visibilities())
+    pipeline = np.zeros(64, bool)
+    pipeline[28:38] = True
+    monkeypatch.setattr(
+        imaging_cont_dat, "pipeline_line_channels", lambda *a: (pipeline, "a.tgz: field F")
+    )
+    # ALMASim's own search calls nearly every channel a line.
+    own = np.zeros(64, bool)
+    own[:4] = True
+    monkeypatch.setattr(imaging_uv_contsub, "line_free_channels", lambda s, usable, **k: own)
+
+    result = imaging_uv_contsub.subtract_uv_continuum("x.ms", pipeline_ms="x.ms")
+
+    assert not result.get("skipped") and result["line_ranges"] == "28~37"
+    assert result["line_free_channels"] == 54 and result["cont_dat_line_channels"] == 10
+    assert "only 4 of 64 usable channels are line-free" in result["cont_dat_alone"]
+    assert imaging_cont_dat.cont_dat_log(result).startswith(
+        "cont.dat (a.tgz: field F) gives the 10 line channels alone: with ALMASim's own"
+    )
+    line = ms.columns[imaging_products.LINE_COLUMN]
+    assert np.abs(line[:, 30:36].real - 1.5).max() < 0.05, "the line stays in LINE_DATA"
+
+    # cont.dat's own ranges too few as well: skipped, as without it.
+    pipeline[:] = True
+    pipeline[:6] = False
+    skipped = imaging_uv_contsub.subtract_uv_continuum("x.ms", pipeline_ms="x.ms")
+    assert "only 4 of 64 usable channels are line-free" in skipped["skipped"]
+    assert "cont_dat_alone" not in skipped
+
+
+@pytest.mark.unit
 def test_subtract_uv_continuum_takes_the_line_channels_it_is_given(fake_casacore, monkeypatch):
     fake_casacore["x.ms"] = ms = _ms(_visibilities())
     monkeypatch.setattr(

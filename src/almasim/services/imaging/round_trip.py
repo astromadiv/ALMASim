@@ -112,7 +112,15 @@ def task_product(task: Path, wsclean_name: str) -> Path:
 
 def write_sky_model(task: Path, out: Path) -> str:
     """Write a window's sky model, its cube's clean model plus its continuum
-    image's in every channel, in Jy/pixel; returns a line saying what it holds."""
+    image's in every channel, in Jy/pixel; returns a line saying what it holds.
+
+    Where the real cube keeps the continuum (:func:`real_line_channels` is
+    None) both models were made from the same visibilities: the cube's holds
+    the part of the continuum each channel's clean reached, and the continuum
+    image's the mean of all the channels, lines included. The cube's model then
+    gives only its departure from its own mean over the channels, so each
+    pixel's mean over the channels is the continuum image's model and nothing
+    is counted twice."""
     from astropy.io import fits
 
     with fits.open(task_product(task, CUBE_MODEL)) as cube:
@@ -121,13 +129,19 @@ def write_sky_model(task: Path, out: Path) -> str:
     continuum = np.nan_to_num(fits.getdata(task_product(task, CONTINUUM_MODEL)).astype(np.float32))
     if continuum.shape[-2:] != lines.shape[-2:]:
         raise ValueError(f"{task}: continuum {continuum.shape} and cube {lines.shape} grids differ")
+    kept = real_line_channels(task) is None
+    if kept:
+        lines -= lines.mean(axis=-3, keepdims=True, dtype=np.float64).astype(np.float32)
     sky = lines + continuum.reshape(1, 1, *continuum.shape[-2:])
     header["BUNIT"] = "JY/PIXEL"
     header["HISTORY"] = "ALMASim round trip: wsclean-cube-model (lines) + wsclean-model (continuum)"
+    if kept:
+        header["HISTORY"] = "ALMASim round trip: the cube model less its mean over the channels"
     out.parent.mkdir(parents=True, exist_ok=True)
     fits.writeto(out, sky, header, overwrite=True)
     return (
-        f"{out.name}: {sky.shape}; lines {float(lines.sum()):.4g} Jy summed over channels, "
+        f"{out.name}: {sky.shape}; lines {float(lines.sum()):.4g} Jy summed over channels"
+        f"{' (less their mean, the cube keeps the continuum)' if kept else ''}, "
         f"continuum {float(continuum.sum()):.4g} Jy per channel"
     )
 
@@ -176,6 +190,21 @@ def real_line_channels(task: Path) -> str | None:
             elif match := _LINE_CHANNELS.search(line):
                 channels = match.group(1)
     return channels
+
+
+_AGGREGATE_WINDOWS = re.compile(r"^# aggregate continuum of windows ([\d, ]+)", re.MULTILINE)
+
+
+def aggregate_windows(task: Path) -> set[int]:
+    """The windows an aggregate continuum task imaged, from its task log
+    ``<task>.log`` ("aggregate continuum of windows 25, 27, 29"): a window with
+    too few line-free channels is left out of the image, and of its name. Empty
+    when the log does not say."""
+    log = task.with_name(task.name + ".log")
+    if not log.is_file():
+        return set()
+    found = _AGGREGATE_WINDOWS.findall(log.read_text(errors="replace"))
+    return {int(spw) for spw in found[-1].replace(",", " ").split()} if found else set()
 
 
 def is_imaged(task: Path) -> bool:
@@ -456,7 +485,8 @@ def name_products(
     A cube made from the continuum-subtracted visibilities becomes
     ``<stem>.cube.I.contsub.fits`` (``.contsub.pbcor.fits``, ``.contsub.model.fits``
     and so on), a window's continuum ``<stem>.mfs.I.fits`` and the continuum of
-    a field's windows together ``<member>.<field>_sci.spw<list>.cont.I.fits``; a
+    a field's windows together ``<member>.<field>_sci.spw<list>.cont.I.fits``,
+    its list the windows the image was made of (:func:`aggregate_windows`); a
     simulated window's carry ``.sim`` after ``.I``. Each folder's ``names.json``
     maps the new names to the WSClean ones. A simulated window's image moves up
     from ``clean/<ms>/SPW-0_FIELD-0/`` into the window's folder, and the real
@@ -487,7 +517,8 @@ def name_products(
         windows = sorted(fields.get(task.name.removeprefix("CONT_"), []))
         if windows:
             member_field = re.sub(r"\.spw[\d_]+$", "", windows[0][1])
-            spws = "_".join(str(s) for s in sorted({spw for spw, _ in windows}))
+            imaged = aggregate_windows(task) or {spw for spw, _ in windows}
+            spws = "_".join(str(s) for s in sorted(imaged))
             rename(task, f"{member_field}.spw{spws}", ("cont",))
     for window in sorted(p for p in sim_root.glob("SPW-*") if p.is_dir() and p.name in stems):
         tasks = sorted(p for p in window.glob("clean/*/SPW-*") if p.is_dir())
