@@ -349,6 +349,9 @@ def test_the_header_gives_the_first_channel_and_the_frame() -> None:
     geometry = image_geometry(header)
     assert geometry["image_start_frequency_hz"] == pytest.approx(1.0e9 - 2 * 1.0e6)
     assert geometry["image_spectral_frame"] == "LSRK"
+    assert math.isnan(float(geometry["image_rest_frequency_hz"])), "no RESTFRQ card"
+    header["RESTFRQ"] = 2.675576e11
+    assert image_geometry(header)["image_rest_frequency_hz"] == 2.675576e11
     header["CTYPE3"] = "STOKES"
     assert math.isnan(float(image_geometry(header)["image_start_frequency_hz"]))
 

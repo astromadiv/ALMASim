@@ -109,6 +109,7 @@ def _task_call(
         "member_windows": _member_windows(task),
         "spectral_grid": list(task.spectral_grid) if task.spectral_grid else None,
         "selfcal": task.selfcal,
+        "rest_frequency_hz": task.rest_frequency_hz,
         **common,
     }
 

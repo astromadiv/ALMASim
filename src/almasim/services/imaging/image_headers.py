@@ -103,6 +103,7 @@ IMAGE_COLUMNS = (
     "image_reference_frequency",
     "image_start_frequency_hz",
     "image_spectral_frame",
+    "image_rest_frequency_hz",
     "phasecenter_ra_deg",
     "phasecenter_dec_deg",
     "ms_phasecenter_ra_deg",
@@ -295,6 +296,15 @@ def _phasecenter_deg(
         return None, None
 
 
+def _rest_frequency_hz(header: fits.Header) -> float:
+    """The header's ``RESTFRQ`` in Hz; NaN without a positive one."""
+    try:
+        rest = float(header.get("RESTFRQ", math.nan))
+    except (TypeError, ValueError):
+        return math.nan
+    return rest if math.isfinite(rest) and rest > 0 else math.nan
+
+
 def image_geometry(header: fits.Header) -> dict[str, object]:
     """The WSClean-relevant geometry of an image header, as CSV columns.
 
@@ -302,7 +312,8 @@ def image_geometry(header: fits.Header) -> dict[str, object]:
     tclean imaged with; ``image_n_channels`` is the cube's ``NAXIS3`` (1 for an
     mfs image).
     ``image_start_frequency_hz`` is the centre of its first channel and
-    ``image_spectral_frame`` the frame of its frequency axis (``SPECSYS``).
+    ``image_spectral_frame`` the frame of its frequency axis (``SPECSYS``)
+    and ``image_rest_frequency_hz`` its rest frequency (``RESTFRQ``).
     ``image_bmaj_arcsec``, ``image_bmin_arcsec`` and
     ``image_bpa_deg`` are the restoring beam (``BMAJ``, ``BMIN``, ``BPA``;
     unset for a cube with a beam per channel, which has no such cards). The
@@ -333,6 +344,7 @@ def image_geometry(header: fits.Header) -> dict[str, object]:
         "image_reference_frequency": float(reference) if reference is not None else math.nan,
         "image_start_frequency_hz": _first_channel_hz(header),
         "image_spectral_frame": str(header.get("SPECSYS", "") or "").strip(),
+        "image_rest_frequency_hz": _rest_frequency_hz(header),
         "phasecenter_ra_deg": ra if ra is not None else math.nan,
         "phasecenter_dec_deg": dec if dec is not None else math.nan,
         "image_weighting": parameters.get("weighting", ""),

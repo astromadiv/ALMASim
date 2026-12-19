@@ -19,6 +19,7 @@ the execution block in the MS's name.
 
 from __future__ import annotations
 
+import math
 import os
 import re
 from collections.abc import Iterable, Mapping, Sequence
@@ -143,6 +144,7 @@ def stamp_fits(
     provenance: fits.Header,
     *,
     spectral_frame: str | None = None,
+    rest_frequency_hz: float | None = None,
 ) -> bool:
     """Add ``provenance`` to the primary header of the FITS at ``path``; False when it has one.
 
@@ -152,11 +154,21 @@ def stamp_fits(
     ``spectral_frame`` (``LSRK`` for a member task) replaces ``SPECSYS`` in
     either case: WSClean writes ``TOPOCENT`` whatever the frame of the MS it
     imaged, and a member's windows are regridded onto an LSRK grid first.
+    ``rest_frequency_hz`` (the delivered image's) is written as ``RESTFRQ`` in
+    either case too: WSClean writes none, and a viewer needs it to show the
+    frequency axis as velocities and to match it to the delivered cube's.
     """
     with fits.open(path, mode="update", memmap=True) as hdus:
         header = hdus[0].header
         if spectral_frame and header.get("SPECSYS") != spectral_frame:
             header["SPECSYS"] = (spectral_frame, "frame of the imaged visibilities")
+        if (
+            rest_frequency_hz
+            and math.isfinite(rest_frequency_hz)
+            and rest_frequency_hz > 0
+            and header.get("RESTFRQ") != rest_frequency_hz
+        ):
+            header["RESTFRQ"] = (float(rest_frequency_hz), "rest frequency of the delivered image")
         if VERSION_KEY in header:
             return False
         copy_provenance(provenance, header)
