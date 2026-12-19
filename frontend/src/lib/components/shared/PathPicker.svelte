@@ -111,11 +111,12 @@
 </script>
 
 <div>
-	<label for={fieldId} class="mb-1 block text-sm font-medium text-fg"
-		>{label}{#if flag}
-			<code class="ml-1 inline-block text-xs font-normal whitespace-nowrap text-fg-dim">{flag}</code
-			>{/if}</label
-	>
+	<label for={fieldId} class="mb-1 block text-sm font-medium text-fg">
+		{label}{#if flag}
+			<code class="ml-1 inline-block text-xs font-normal whitespace-nowrap text-fg-dim">
+				{flag}
+			</code>{/if}
+	</label>
 	<div class="flex gap-2">
 		<input
 			id={fieldId}
@@ -149,8 +150,10 @@
 						type="button"
 						class="alma-chip rounded-full px-3 py-1 text-xs disabled:opacity-50"
 						disabled={!root.exists}
-						onclick={() => browse(root.path)}>{root.runs ? 'Runs' : root.path}</button
+						onclick={() => browse(root.path)}
 					>
+						{root.runs ? 'Runs' : root.path}
+					</button>
 				{/each}
 			</div>
 		{/if}
@@ -166,8 +169,10 @@
 					class="btn-ghost px-2 py-1"
 					disabled={!listing.parent || loading}
 					aria-label="Up one folder"
-					onclick={() => listing?.parent && browse(listing.parent)}>↑</button
+					onclick={() => listing?.parent && browse(listing.parent)}
 				>
+					↑
+				</button>
 				<p class="min-w-0 flex-1 truncate font-mono text-sm text-fg-muted" title={listing.path}>
 					{listing.path}
 				</p>
@@ -239,12 +244,13 @@
 				class="btn-primary"
 				disabled={!listing || (kind === 'file' && !chosenFile)}
 				onclick={choose}
-				>{kind === 'file'
+			>
+				{kind === 'file'
 					? 'Choose file'
 					: kind === 'path' && chosenFile
 						? 'Choose file'
-						: 'Choose this folder'}</button
-			>
+						: 'Choose this folder'}
+			</button>
 		{/snippet}
 	</Dialog>
 {/if}

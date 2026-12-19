@@ -174,8 +174,10 @@
 						type="button"
 						class="alma-chip rounded-full px-3 py-1 text-xs disabled:opacity-50"
 						disabled={!root.exists}
-						onclick={() => go({ dir: root.path })}>{root.runs ? 'Runs' : root.path}</button
+						onclick={() => go({ dir: root.path })}
 					>
+						{root.runs ? 'Runs' : root.path}
+					</button>
 				{/each}
 			</div>
 			{#if listing}
@@ -185,8 +187,10 @@
 						class="btn-ghost px-2 py-1"
 						aria-label="Up one folder"
 						disabled={!listing.parent}
-						onclick={() => listing?.parent && go({ dir: listing.parent })}>↑</button
+						onclick={() => listing?.parent && go({ dir: listing.parent })}
 					>
+						↑
+					</button>
 					<p
 						class="m-0 min-w-0 flex-1 truncate font-mono text-xs text-fg-muted"
 						title={listing.path}
@@ -205,15 +209,19 @@
 									type="button"
 									class="min-w-0 flex-1 truncate text-left"
 									onclick={() => listing && go({ dir: join(listing.path, entry.name) })}
-									><span aria-hidden="true">📁</span> {entry.name}</button
 								>
+									<span aria-hidden="true">📁</span>
+									{entry.name}
+								</button>
 								{#if /\.ms$/i.test(entry.name)}
 									<button
 										type="button"
 										class="shrink-0 text-xs text-accent hover:underline"
 										title="Grid the visibilities into a dirty image (a Slurm job)"
-										onclick={() => listing && mapOf(join(listing.path, entry.name))}>map</button
+										onclick={() => listing && mapOf(join(listing.path, entry.name))}
 									>
+										map
+									</button>
 								{/if}
 							{:else if isFits(entry.name)}
 								{@const path = join(listing.path, entry.name)}
@@ -221,25 +229,31 @@
 									type="button"
 									class="min-w-0 flex-1 truncate text-left font-medium text-navy"
 									aria-pressed={opened.includes(path)}
-									onclick={() => open(path, false)}>{entry.name}</button
+									onclick={() => open(path, false)}
 								>
+									{entry.name}
+								</button>
 								<button
 									type="button"
 									class="shrink-0 text-xs text-accent hover:underline"
 									title="Open beside the others"
-									onclick={() => open(path, true)}>+ compare</button
+									onclick={() => open(path, true)}
 								>
+									+ compare
+								</button>
 								<button
 									type="button"
 									class="shrink-0 text-xs text-accent hover:underline"
 									title="Sum the channels into one image (a Slurm job)"
-									onclick={() => mapOf(path)}>map</button
+									onclick={() => mapOf(path)}
 								>
+									map
+								</button>
 							{:else}
 								<span class="min-w-0 flex-1 truncate text-fg-muted">{entry.name}</span>
-								{#if entry.size != null}<span class="shrink-0 text-xs text-fg-dim"
-										>{formatBytes(entry.size)}</span
-									>{/if}
+								{#if entry.size != null}<span class="shrink-0 text-xs text-fg-dim">
+										{formatBytes(entry.size)}
+									</span>{/if}
 							{/if}
 						</li>
 					{:else}
@@ -259,12 +273,12 @@
 					<h2 id="pv-h" class="m-0 text-lg font-semibold">Previews</h2>
 					{#each wienerPairs as pair (pair.dirty)}
 						<div class="flex flex-wrap items-center gap-3 text-sm">
-							<button type="button" class="btn-secondary" onclick={() => wienerOf(pair)}
-								>Wiener reconstruction of {pair.label}</button
-							>
-							<span class="text-xs text-fg-muted"
-								>from its dirty and beam cubes: model, restored and residual, as a Slurm job</span
-							>
+							<button type="button" class="btn-secondary" onclick={() => wienerOf(pair)}>
+								Wiener reconstruction of {pair.label}
+							</button>
+							<span class="text-xs text-fg-muted">
+								from its dirty and beam cubes: model, restored and residual, as a Slurm job
+							</span>
 						</div>
 					{/each}
 					{#each previews as preview (preview.id)}
@@ -272,8 +286,9 @@
 						<div class="flex flex-wrap items-center gap-3 text-sm">
 							{#if run}<StateChip state={run.state} />{/if}
 							<a href={resolve('/jobs/[id]', { id: preview.id })}>{preview.label}</a>
-							{#if run?.state === 'succeeded'}<span class="text-xs text-fg-muted">opened below</span
-								>{/if}
+							{#if run?.state === 'succeeded'}<span class="text-xs text-fg-muted">
+									opened below
+								</span>{/if}
 						</div>
 					{/each}
 				</section>
@@ -296,8 +311,10 @@
 					<button
 						type="button"
 						class="btn-ghost ml-auto px-3 py-1.5"
-						onclick={() => go({ open: [] })}>Close all</button
+						onclick={() => go({ open: [] })}
 					>
+						Close all
+					</button>
 				</div>
 				<div
 					class="grid gap-4"
@@ -313,8 +330,10 @@
 									type="button"
 									class="rounded p-1 text-fg-dim hover:bg-hover hover:text-fg"
 									aria-label="Close {file.split('/').pop()}"
-									onclick={() => go({ open: opened.filter((f) => f !== file) })}>✕</button
+									onclick={() => go({ open: opened.filter((f) => f !== file) })}
 								>
+									✕
+								</button>
 							</div>
 							{#if linked}
 								<ImageViewer

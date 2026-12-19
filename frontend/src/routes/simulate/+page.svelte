@@ -359,22 +359,22 @@
 							<tbody>
 								{#each cubeList.cubes as cube (`${cube.path}#${cube.row_idx}`)}
 									<tr class="border-t border-sunk {selected.has(cube.row_idx) ? '' : 'opacity-50'}">
-										<td class="max-w-72 truncate px-3 py-1.5 font-mono text-xs" title={cube.path}
-											>{cube.label}</td
-										>
+										<td class="max-w-72 truncate px-3 py-1.5 font-mono text-xs" title={cube.path}>
+											{cube.label}
+										</td>
 										<td class="px-3 py-1.5">{cube.source_name} (row {cube.row_idx})</td>
-										<td class="px-3 py-1.5 text-right font-mono"
-											>{cube.n_pix_x} × {cube.n_pix_y} × {cube.n_channels ?? 1}</td
-										>
-										<td class="px-3 py-1.5 text-right font-mono"
-											>{cube.central_freq_ghz?.toFixed(3) ?? '—'}</td
-										>
-										<td class="px-3 py-1.5 text-right font-mono"
-											>{cube.channel_width_mhz?.toFixed(3) ?? '—'}</td
-										>
-										<td class="px-3 py-1.5 text-right font-mono"
-											>{cube.cell_arcsec?.toFixed(3) ?? '—'}</td
-										>
+										<td class="px-3 py-1.5 text-right font-mono">
+											{cube.n_pix_x} × {cube.n_pix_y} × {cube.n_channels ?? 1}
+										</td>
+										<td class="px-3 py-1.5 text-right font-mono">
+											{cube.central_freq_ghz?.toFixed(3) ?? '—'}
+										</td>
+										<td class="px-3 py-1.5 text-right font-mono">
+											{cube.channel_width_mhz?.toFixed(3) ?? '—'}
+										</td>
+										<td class="px-3 py-1.5 text-right font-mono">
+											{cube.cell_arcsec?.toFixed(3) ?? '—'}
+										</td>
 									</tr>
 								{/each}
 							</tbody>
@@ -414,21 +414,21 @@
 				<p class="m-0 text-sm">
 					{#if usingCubes}
 						{runs.length} cube{runs.length === 1 ? '' : 's'} × {perRow} each: about
-						<strong
-							>{gb(
+						<strong>
+							{gb(
 								cubesGb(
 									estimate.estimated_standard_output_gb,
 									runs.map((r) => (r.cube ? cubeVolume(r.cube) : 0)),
 									perRow
 								)
-							)} GB</strong
-						>
+							)} GB
+						</strong>
 						in all (each cube's share by its size).
 					{:else}
 						{rows.length} observation{rows.length === 1 ? '' : 's'} × {perRow} per observation: about
-						<strong
-							>{gb(batchGb(estimate.estimated_standard_output_gb, rows.length, perRow))} GB</strong
-						>
+						<strong>
+							{gb(batchGb(estimate.estimated_standard_output_gb, rows.length, perRow))} GB
+						</strong>
 						in all (if the others are like the first).
 					{/if}
 				</p>
@@ -437,10 +437,10 @@
 			{#if plan}
 				<p class="m-0 text-sm">
 					{#if plan.executor === 'slurm'}
-						Each is a Slurm job: <strong
-							>{plan.resources.cpus} CPU{plan.resources.cpus === 1 ? '' : 's'}</strong
-						>, {plan.resources.memory}, up to {plan.resources.time} on {plan.resources.partition ??
-							'the default partition'}.
+						Each is a Slurm job: <strong>
+							{plan.resources.cpus} CPU{plan.resources.cpus === 1 ? '' : 's'}
+						</strong>, {plan.resources.memory}, up to {plan.resources.time} on {plan.resources
+							.partition ?? 'the default partition'}.
 					{:else}
 						Each runs on the console's own machine (this site runs simulations there, not on Slurm),
 						with {plan.resources.cpus} CPU{plan.resources.cpus === 1 ? '' : 's'}.
@@ -456,12 +456,13 @@
 					class="btn-accent"
 					disabled={!runs.length || submitting}
 					onclick={submit}
-					>{submitting
+				>
+					{submitting
 						? 'Submitting…'
 						: usingCubes
 							? `Simulate ${runs.length} cube${runs.length === 1 ? '' : 's'}`
-							: `Simulate ${rows.length} observation${rows.length === 1 ? '' : 's'}`}</button
-				>
+							: `Simulate ${rows.length} observation${rows.length === 1 ? '' : 's'}`}
+				</button>
 			</div>
 		</section>
 	{/if}
@@ -477,9 +478,9 @@
 						<a href={resolve('/jobs/[id]', { id })}>{run?.title ?? id}</a>
 						{#if run?.state === 'succeeded'}
 							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolved; only the query string is appended -->
-							<a href={`${resolve('/products')}?dir=${encodeURIComponent(outputsOf(run))}`}
-								>Look at the results</a
-							>
+							<a href={`${resolve('/products')}?dir=${encodeURIComponent(outputsOf(run))}`}>
+								Look at the results
+							</a>
 						{/if}
 					</li>
 				{/each}

@@ -26,8 +26,10 @@
 				type="button"
 				class="-m-1 rounded p-1 text-fg-dim hover:bg-hover hover:text-fg"
 				aria-label="Dismiss"
-				onclick={() => toasts.dismiss(toast.id)}>✕</button
+				onclick={() => toasts.dismiss(toast.id)}
 			>
+				✕
+			</button>
 		</div>
 	{/each}
 </div>
