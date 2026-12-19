@@ -129,6 +129,30 @@ def test_member_rows_merge_the_ebs_of_one_window_and_field_by_name():
 
 
 @pytest.mark.unit
+def test_a_window_named_with_a_leading_hash_in_some_ebs_is_one_window():
+    # Two EBs of a member can name one window with and without a leading "#"
+    # (uid://A001/X362b/Xac7); the rows of a member's CSVs can repeat index labels.
+    parameters = pd.DataFrame(
+        [
+            _row(EBS[0], 25, 2000.0),
+            _row(EBS[1], 25, 3000.0, window=f"#{WINDOW}"),
+            _row(EBS[2], 25, 1000.0, window=f"#{WINDOW}"),
+        ],
+        index=[0, 0, 1],
+    )
+
+    rows, skipped = member_parameters(parameters, _index())
+
+    assert skipped == []
+    assert len(rows) == 1, "one task per window, so no two tasks share its folder"
+    assert [p.name for p, _, _ in member_windows(rows.iloc[0])] == [
+        f"{EBS[2]}.ms.split.cal",
+        f"{EBS[0]}.ms.split.cal",
+        f"{EBS[1]}.ms.split.cal",
+    ]
+
+
+@pytest.mark.unit
 def test_an_incomplete_member_is_not_imaged():
     rows, skipped = member_parameters(_parameters(), _index(calibrated=EBS[:2]))
 
@@ -338,6 +362,7 @@ def test_a_member_task_images_the_combined_ms(tmp_path, monkeypatch):
         max_weight=None,
         channels_out=None,
         grid=None,
+        selfcal=None,
     ):
         built.append((list(windows), Path(out).name, casa_data, channels_out))
         Path(out).mkdir()
@@ -702,3 +727,134 @@ def test_a_member_cube_takes_the_delivered_cubes_channels(tmp_path):
         other[column] = value
         assert header_spectral_grid(other) is None
     assert CubeOptions()  # the option's cube is any cube
+
+
+@pytest.mark.unit
+def test_each_blocks_replayed_self_calibration_goes_to_the_combining_step(tmp_path, monkeypatch):
+    def fake_extract(ms, spw, fields, out, **_):
+        Path(out).mkdir()
+        return {"rows": 10}
+
+    combined = {}
+
+    def fake_child(target, kwargs, **_):
+        combined.update(kwargs)
+        Path(kwargs["out_path"]).mkdir()
+        return {"channels": 476, "selfcal_applied": [EBS[0]]}
+
+    monkeypatch.setattr(member_window, "extract_single_window_ms_subprocess", fake_extract)
+    monkeypatch.setattr(member_window, "call_in_child", fake_child)
+    entry = {"field": "Spiderweb", "gaintable": ["/r/t.g"], "spwmap": []}
+
+    result = member_window.build_member_window_ms(
+        [(f"/cal/{EBS[0]}.ms.split.cal", 25, [2]), (f"/cal/{EBS[1]}.ms.split.cal", 17, [1])],
+        tmp_path / "spw25.single.ms",
+        casa_data="/casa",
+        selfcal={EBS[0]: [entry], EBS[1]: []},
+    )
+
+    # A block without entries for the field is combined as it is; each keeps its own window id.
+    assert combined["selfcal"] == [{"eb": EBS[0], "spw": 25, "entries": [entry]}, None]
+    assert result["selfcal_applied"] == [EBS[0]]
+
+
+@pytest.mark.unit
+def test_a_self_calibrated_block_is_regridded_from_its_corrected_data(tmp_path, monkeypatch):
+    fake, mss = _fake_casa(monkeypatch, tmp_path)
+    applied = []
+    fake.tasks.applycal = lambda **kwargs: applied.append(kwargs)
+    entry = {"field": "Spiderweb", "gaintable": ["/r/t.g"], "spwmap": [list(range(25)) + [17]]}
+
+    grid = member_window.regrid_and_concat(
+        mss,
+        str(tmp_path / "member.ms"),
+        "/casa-data",
+        "/log",
+        selfcal=[{"eb": EBS[0], "spw": 25, "entries": [entry]}, None],
+    )
+
+    assert grid["selfcal_applied"] == [EBS[0]]
+    (call,) = applied
+    assert call["vis"] == mss[0] and call["gaintable"] == ["/r/t.g"]
+    assert call["spwmap"] == [[17]], "the table's window that window 25 took"
+    regrids = {c[1]: c[3]["datacolumn"] for c in fake.calls if c[0] == "mstransform"}
+    assert regrids == {mss[0]: "corrected", mss[1]: "data"}
+
+
+@pytest.mark.unit
+def test_a_member_tasks_log_says_which_blocks_were_self_calibrated(tmp_path, monkeypatch):
+    def fake_popen(cmd, **kwargs):
+        (Path(cmd[cmd.index("-name") + 1]).parent / imaging_products.IMAGE_FILENAME).write_bytes(
+            b"SIMPLE"
+        )
+        return SimpleNamespace(stdout=iter(["WSClean version 3.7\n"]), wait=lambda: 0)
+
+    given = []
+
+    def fake_build(windows, out, *, selfcal=None, max_weight=None, **_):
+        given.append(selfcal)
+        Path(out).mkdir()
+        return {
+            "rows": 30,
+            "bytes": 2e9,
+            "dropped_rows": 0,
+            "max_weight": max_weight,
+            "seconds": 5.0,
+            "channels": 480,
+            "start_hz": 92.5e9,
+            "width_hz": 1953.125e3,
+            "shifts_hz": [0.0, 0.0, 0.0],
+            "channels_out": None,
+            "selfcal_applied": [EBS[0], EBS[2]],
+        }
+
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
+    patch_everywhere(monkeypatch, member_window, "build_member_window_ms", fake_build)
+    outdir = tmp_path / "member.uid___A001_X1_X3" / "SPW-25_Spiderweb"
+    windows = [(f"/cal/{eb}.ms.split.cal", 25, [2]) for eb in EBS]
+    selfcal = {EBS[0]: [{"gaintable": ["/r/a.g"]}], EBS[1]: [], EBS[2]: [{"gaintable": ["/r/c.g"]}]}
+
+    imaging_task.run_wsclean_task(
+        command=["wsclean", "-name", str(outdir / "wsclean"), "-field", "0",
+                 imaging_products.SINGLE_WINDOW_PLACEHOLDER],
+        output_dir=str(outdir),
+        ms_path=windows[0][0],
+        spw=25,
+        threads=2,
+        single_window=True,
+        field_ids=[0],
+        casa_data="/casa",
+        member_windows=windows,
+        selfcal=selfcal,
+    )  # fmt: skip
+
+    assert given == [selfcal]
+    log = imaging_markers.imaging_log_path(outdir).read_text().splitlines()
+    assert (
+        f"; ALMA's self-calibration applied to 2 of 3 execution blocks ({EBS[0]}, {EBS[2]})"
+        in log[0]
+    )
+
+
+@pytest.mark.unit
+def test_image_from_ms_by_member_names_the_members_without_a_replay(tmp_path, monkeypatch):
+    csv_path = _delivery(tmp_path)
+    runs = []
+    monkeypatch.setattr(
+        cli_image, "run_imaging_tasks", lambda tasks, *a, **k: runs.append(tasks) or [{"ok": 1}]
+    )
+    monkeypatch.setattr(
+        cli_image, "_prepare_selfcal_casa_data", lambda out, root: tmp_path / "casa-data"
+    )
+
+    result = runner.invoke(
+        cli.app,
+        ["image", "image-from-ms", str(csv_path), str(tmp_path / "out"), "--by-member"],
+    )
+
+    assert result.exit_code == 0, result.output
+    # --by-member applies ALMA's self-calibration where a member has a replay.
+    assert f"No replay of ALMA's self-calibration for {MEMBER}: imaged without it" in _output(
+        result
+    )
+    assert runs[0][0].selfcal is None
