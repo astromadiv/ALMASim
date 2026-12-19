@@ -278,6 +278,12 @@ def beam_arguments(row: pd.Series, prefix: str = "image") -> list[str]:
     return ["-beam-shape", f"{major:g}asec", f"{minor:g}asec", f"{angle:g}deg"]
 
 
+def _text(value: object) -> str | None:
+    """A parameter cell as text; None for an empty one."""
+    text = "" if value is None else str(value).strip()
+    return text or None
+
+
 def header_spectral_grid(row: pd.Series) -> tuple[float, float, int] | None:
     """The delivered cube's channels as ``(first centre Hz, width Hz, count)``,
     lowest frequency first, or None: the row is not of an LSRK cube, or its
@@ -378,6 +384,9 @@ class ImagingTask:
     # A member's ALMA self-calibration, replayed: each execution block's
     # applycal entries (``alma_replay.entries_for``); None: not applied.
     selfcal: dict[str, list[dict[str, Any]]] | None = None
+    # The row's own line channels for its continuum fit (``line_channels``,
+    # as ``--line-channels``); None: the run's.
+    line_channels: str | None = None
     # An aggregate continuum task: the windows it images together, each with
     # its own task's values (``aggregate_window``); ``command`` is the joint one.
     aggregate: tuple[dict[str, Any], ...] = ()
@@ -392,6 +401,7 @@ def aggregate_window(task: ImagingTask) -> dict[str, Any]:
         "command": list(task.command),
         "member_windows": [(str(ms), spw, list(f)) for ms, spw, f in task.member_windows],
         "selfcal": task.selfcal,
+        "line_channels": task.line_channels,
     }
 
 
@@ -585,6 +595,7 @@ def build_imaging_tasks(  # noqa: C901
     join_channels: bool = False,
     ous_index_csv: str | Path | None = None,
     aggregate_continuum: bool = False,
+    aggregate_only: bool = False,
     header_beam: bool = False,
     header_channels: bool = False,
     alma_selfcal: bool = False,
@@ -616,6 +627,13 @@ def build_imaging_tasks(  # noqa: C901
     ``CONT[_<field>]`` beside the windows' ``SPW-<n>[_<field>]``: on the
     finest of the windows' cells, over the widest of their fields. It is done
     when its marker and its image exist, whatever its windows' tasks are.
+    Rows that carry the same ``aggregate_group`` are imaged together whatever
+    MS each is of, in ``CONT_<group>`` under ``output_directory``: the windows
+    of one field simulated one MS each. With ``aggregate_only`` the windows'
+    own tasks are left out, and only those images are made.
+
+    A row's ``line_channels`` (as ``--line-channels``) gives its continuum fit
+    its line channels, in its own task and in the aggregate's.
 
     With ``header_beam`` every image is restored with its delivered image's
     beam where the row has one (``beam_arguments``): a cube with its cube's,
@@ -637,7 +655,7 @@ def build_imaging_tasks(  # noqa: C901
     products' FITS headers: the OUSs from ``ous_index_csv``, or from the
     ``ous_index.csv`` nearest above each MS when it is None.
     """
-    from almasim.services.imaging.aggregate import aggregate_directory
+    from almasim.services.imaging.aggregate import AGGREGATE_NAME, aggregate_directory
     from almasim.services.imaging.markers import is_imaging_complete, write_imaging_marker
     from almasim.services.imaging.products import (
         CUBE_IMAGE_FILENAME,
@@ -745,6 +763,7 @@ def build_imaging_tasks(  # noqa: C901
             dish_diameter=row_dish_diameter(row),
             provenance=row_provenance(row, ous_index_csv, indexes),
             member_windows=member_windows(row),
+            line_channels=_text(image_override(row, "line_channels")),
             selfcal=(
                 member_selfcal(
                     row,
@@ -767,7 +786,15 @@ def build_imaging_tasks(  # noqa: C901
         outdir, _ = task_directory(output_directory, row)
         if aggregate_continuum:
             # Before the skip: a window already imaged is still in the aggregate.
-            groups.setdefault(aggregate_directory(outdir, spw), []).append(row)
+            group = _text(image_override(row, "aggregate_group"))
+            together = (
+                Path(output_directory) / f"{AGGREGATE_NAME}_{group}"
+                if group
+                else aggregate_directory(outdir, spw)
+            )
+            groups.setdefault(together, []).append(row)
+        if aggregate_only:
+            continue
         if not overwrite_outputs:
             if is_imaging_complete(outdir, required):
                 skipped += 1

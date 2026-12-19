@@ -110,6 +110,8 @@ def _task_call(
         "spectral_grid": list(task.spectral_grid) if task.spectral_grid else None,
         "selfcal": task.selfcal,
         **common,
+        # A row's own line channels come before the run's.
+        **({"line_channels": task.line_channels} if task.line_channels else {}),
     }
 
 
