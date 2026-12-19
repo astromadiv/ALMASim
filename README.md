@@ -162,6 +162,7 @@ The `[casa]` extra enables:
 - ASDM-to-MS conversion via `casatasks.importasdm`
 - Calibration application via `casatasks.applycal`
 - Self-calibration and uv-plane continuum subtraction in `almasim image image-from-ms` (`--selfcal`, `--uv-contsub`)
+- A member's round trip in `almasim image round-trip`: each imaged window's clean model simulated and imaged as the real data, the products named after the delivered images
 
 Without `[casa]`, simulation, metadata and downloads still work. WSClean imaging (`almasim image`) reads the MeasurementSets with `python-casacore`, and the MS export path falls back to it when CASA is missing:
 

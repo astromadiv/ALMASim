@@ -115,17 +115,23 @@ def _run_stage_with_feedback(
     stop_event = Event()
     spinner_frames = "|/-\\"
 
+    # The spinner is for a terminal: in a log file each frame would be a line.
+    animated = bool(getattr(getattr(progress_bar, "fp", None), "isatty", lambda: False)())
+
     def refresh() -> None:
         spinner_index = 0
         while not stop_event.wait(0.2):
-            progress_bar.set_postfix_str(
-                f"{label} {spinner_frames[spinner_index % len(spinner_frames)]}"
-            )
+            if animated:
+                progress_bar.set_postfix_str(
+                    f"{label} {spinner_frames[spinner_index % len(spinner_frames)]}"
+                )
             spinner_index += 1
             if smooth_target is not None and progress_bar.n < smooth_target:
                 progress_bar.update(1)
                 sleep(0.8)
 
+    if not animated:
+        progress_bar.set_postfix_str(label)
     thread = Thread(target=refresh, daemon=True)
     thread.start()
     try:

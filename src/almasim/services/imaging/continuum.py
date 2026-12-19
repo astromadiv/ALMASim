@@ -239,6 +239,28 @@ def _channel_ranges(mask: np.ndarray) -> str:
     return ";".join(f"{a}~{b - 1}" for a, b in zip(edges[::2], edges[1::2], strict=True))
 
 
+def line_channel_mask(ranges: str, n_channels: int) -> np.ndarray:
+    """The channels ``ranges`` names (``0~10;20~30``, a lone ``40``, ``none`` or
+    "" for no channel) among ``n_channels``, as a mask. A range past the last
+    channel or written backwards is an error: the ranges are another window's."""
+    import numpy as np
+
+    mask = np.zeros(n_channels, dtype=bool)
+    text = ranges.strip()
+    for part in filter(None, ("" if text.lower() == "none" else text).split(";")):
+        try:
+            start, _, end = part.partition("~")
+            first, last = int(start), int(end or start)
+        except ValueError:
+            raise ValueError(f"line channels {ranges!r}: {part!r} is not a~b") from None
+        if not 0 <= first <= last < n_channels:
+            raise ValueError(
+                f"line channels {ranges!r}: {part} is outside the window's 0~{n_channels - 1}"
+            )
+        mask[first : last + 1] = True
+    return mask
+
+
 def _line_free_from_ranges(ranges: str, n_channels: int) -> np.ndarray:
     """Line-free channels from ``_channel_ranges`` text ("" when there are no lines)."""
     import numpy as np

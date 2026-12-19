@@ -16,6 +16,12 @@ Compute backends live in [`src/almasim/services/compute`](../src/almasim/service
 | `slurm` | `SlurmBackend` | on Dask workers started as Slurm jobs (`dask-jobqueue`) | HPC clusters; see [Slurm Scheduler](slurm_scheduler.md) |
 | `kubernetes` | `KubernetesBackend` | on Dask workers in Kubernetes pods (`dask-kubernetes`) | cluster-native environments |
 
+A `local` worker is forked from the run's process, whose other threads may be
+writing (the progress bar's). The worker opens `stdout` and `stderr` streams of
+its own on the same file descriptors: a stream's buffer is copied by the fork
+with its lock as it was, and a lock held at that instant would never be
+released in the worker. The progress bar's spinner is drawn on a terminal only.
+
 ## Main modules
 
 - `base.py`: `ComputationBackend`, the common interface (`scatter`,

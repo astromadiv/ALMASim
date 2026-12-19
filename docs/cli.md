@@ -426,6 +426,7 @@ $ almasim image [OPTIONS] COMMAND [ARGS]...
 * `fetch-headers`: Save the FITS header of every (MS, window,...
 * `parse-headers`: Read the saved tclean headers again and...
 * `alma-selfcal`: Replay the ALMA pipeline's...
+* `round-trip`: Simulate each imaged window's clean model...
 * `image-from-ms`: Image every (MS, spectral window) row of a...
 * `clean-quality`: Measure how much source signal the clean...
 * `pb-correct`: Primary-beam correct the images of an...
@@ -556,6 +557,50 @@ $ almasim image alma-selfcal [OPTIONS] {root}
 * `--timeout <float range>`: Seconds a member's replay may take.  [default: 86400.0; x>=60]
 * `--help`: Show this message and exit.
 
+### `almasim image round-trip`
+
+Simulate each imaged window's clean model and image the result as the real data.
+
+For every window of a member imaged with --cube --uv-contsub: its sky model
+(the cube's clean model plus the continuum image's, in Jy/pixel, as the
+antennas saw it), the simulated MS of that model (simulation
+--visibilities-only --apparent-input) and the image of that MS on the
+delivered image's grid, clean limits and beam, its continuum fitted
+without the line channels of the real window's fit, or left in where the
+real cube keeps it. A window whose folder exists in OUTPUT is left as it
+is, unless it holds the simulated MS and no image: that one is imaged. A
+window's log is OUTPUT/SPW-<n>_<field>.log. Exits 1 when a window fails.
+
+**Usage**:
+
+```console
+$ almasim image round-trip [OPTIONS] {real} {output}
+```
+
+**Arguments**:
+
+* `real`: A member's imaged windows: the folder holding its SPW-<n>_<field> task folders (image-from-ms --by-member --cube --uv-contsub), or the folder above it  [required]
+* `output`: Where each window's sky model, simulated MS and image go: <output>/SPW-<n>_<field>/  [required]
+
+**Options**:
+
+* `--headers <path>`: The member's per-image parameter CSVs (image fetch-headers).  [required]
+* `--member <str>`: The member OUS (uid://A001/X.../X...).  [required]
+* `--metadata <path>`: The metadata CSV whose row of the member sets the observation.  [required]
+* `--noise-model <str>`: The noise model of the simulation (as simulation's).  [default: alma]
+* `--noise-without <str>`: Noise components or groups left out, comma separated (as simulation's). A clean model of real data holds the real calibration errors: 'calibration' leaves the model's own out.
+* `--seed <int>`: The simulation's random seed.  [default: 0]
+* `--parallel <int>`: Windows run at a time.  [default: 4]
+* `--cores <int>`: Cores of each window's simulation and imaging.  [default: 16]
+* `--task-memory-gb <float>`: Memory of each window's imaging (as image-from-ms's).  [default: 48.0]
+* `--task-timeout <float range>`: Seconds a window's WSClean may run before it is stopped and the window fails (as image-from-ms's). A cube of a few thousand channels on 16 cores can take more than a day.  [default: 86400.0; x>=1.0]
+* `--simulation-timeout <float range>`: Seconds a window's simulation may run before it is stopped and started once more; a second overrun fails the window.  [default: 21600.0; x>=1.0]
+* `--casa-data-root <path>`: CASA runtime data (as simulation's).
+* `--wsclean-bin <path>`: The WSClean binary (as image-from-ms's).
+* `--name-products / --keep-wsclean-names`: Name the real and simulated products after the delivered images (<stem>.cube.I.contsub.fits; a simulated one's carries .sim) and flatten their folders (REAL/member.<uid>/ moves up into REAL); names.json in each folder maps the names back.  [default: name-products]
+* `--dry-run`: List the windows and the product names; run and rename nothing.
+* `--help`: Show this message and exit.
+
 ### `almasim image image-from-ms`
 
 Image every (MS, spectral window) row of a parameter CSV with WSClean.
@@ -623,6 +668,7 @@ $ almasim image image-from-ms [OPTIONS] {imaging_parameters} {output_directory}
 * `--uv-contsub / --no-uv-contsub`: Subtract the continuum from the visibilities before imaging (CASA uvcontsub): line channels are found on the source spectrum, the continuum is fitted per visibility over the others. The continuum image is made from the fitted continuum and every cube product holds only the lines. Needs --cube and --single-window-ms; replaces --contsub. On by default whenever --cube and --single-window-ms are given without --contsub.
 * `--contsub-order <int range>`: Continuum polynomial order for --contsub and --uv-contsub: 0 (constant) or 1 (linear, default).  [default: 1; 0<=x<=1]
 * `--pipeline-line-free / --no-pipeline-line-free`: Also leave out of the line-free channels of --uv-contsub and --selfcal the channels the ALMA pipeline's cont.dat calls line (read from the member's calibration/*auxproducts.tgz, found through the ous_index.csv): a channel is line-free only when both call it continuum. Off by default.  [default: no-pipeline-line-free]
+* `--line-channels <str>`: The line channels of --uv-contsub's continuum fit, as ranges of the window's channels (0~34;129~203, or none): every other usable channel is line-free and no line is searched for. It applies to every task of the run. A task log's 'lines in channels' gives the ranges another image of the window used.
 * `--spectral-sampling <float range>`: Cube channels per spectral resolution element (the spectral counterpart of --beam-sampling). 2 keeps the native channels of ALMA's Hanning-smoothed windows; 1 halves them.  [default: 2.0; x>=1e-06]
 * `--velocity-resolution <float range>`: Narrowest cube channel in km/s at the window's reference frequency (0: no limit).  [default: 0.0; x>=0.0]
 * `--max-cube-gb <float range>`: Largest cube per product in GB (32-bit pixels): windows imaged on large grids get fewer, wider channels. Channel counts are divisors of the native count, so every cube channel averages the same number of native channels.  [default: 4.0; x>=0.001]

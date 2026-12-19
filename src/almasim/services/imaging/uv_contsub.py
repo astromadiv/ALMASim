@@ -9,7 +9,12 @@ import os
 import time
 
 from almasim.services.imaging import cont_dat
-from almasim.services.imaging.continuum import _channel_ranges, fit_uv_continuum, line_free_channels
+from almasim.services.imaging.continuum import (
+    _channel_ranges,
+    fit_uv_continuum,
+    line_channel_mask,
+    line_free_channels,
+)
 from almasim.services.imaging.ms.chunks import (
     _default_rows_per_chunk,
     _has_spectrum_weight,
@@ -30,6 +35,7 @@ def subtract_uv_continuum(
     min_line_free_fraction: float = 0.2,
     pipeline_ms: str | os.PathLike[str] | None = None,
     ous_index: str | os.PathLike[str] | None = None,
+    line_channels: str | None = None,
 ) -> dict[str, object]:
     """Split a single-window MS into continuum and line visibilities.
 
@@ -54,6 +60,11 @@ def subtract_uv_continuum(
     ``cont_dat`` says which cont.dat window was used, or why none was, and
     ``cont_dat_line_channels`` how many line channels it added.
 
+    With ``line_channels`` (``0~10;20~30``, or ``none``) those channels are
+    the lines and every other usable channel is line-free: nothing is
+    searched for, on the spectrum or in cont.dat. It gives a second MS of a
+    window (a simulation of it, say) the fit the first one had.
+
     Nothing is written when fewer than ``min_line_free_fraction`` of the
     usable channels are line-free (a line forest or a window filled by one
     line); the result then carries ``skipped`` with the reason.
@@ -65,6 +76,8 @@ def subtract_uv_continuum(
     from casacore.tables import makecoldesc, table
 
     started = time.time()
+    if line_channels is not None:
+        pipeline_ms = None
     pipeline_line, pipeline_note = (
         cont_dat.pipeline_line_channels(ms_path, pipeline_ms, ous_index)
         if pipeline_ms is not None
@@ -81,7 +94,10 @@ def subtract_uv_continuum(
         if measured is None:
             return {"skipped": "the MS has no rows", "source_column": source}
         spectrum, usable = measured
-        line_free = line_free_channels(spectrum, usable, order=order, clip_sigma=clip_sigma)
+        if line_channels is not None:
+            line_free = usable & ~line_channel_mask(line_channels, usable.size)
+        else:
+            line_free = line_free_channels(spectrum, usable, order=order, clip_sigma=clip_sigma)
         pipeline: dict[str, object] = {}
         if pipeline_ms is not None:
             line_free, pipeline = cont_dat.without_pipeline_lines(
@@ -126,6 +142,7 @@ def subtract_uv_continuum_subprocess(
     log_path: str | os.PathLike[str] | None = None,
     pipeline_ms: str | os.PathLike[str] | None = None,
     ous_index: str | os.PathLike[str] | None = None,
+    line_channels: str | None = None,
 ) -> dict[str, object]:
     """Run ``subtract_uv_continuum`` in a child process, for the reason
     ``extract_single_window_ms_subprocess`` gives: casacore holds the GIL."""
@@ -133,6 +150,8 @@ def subtract_uv_continuum_subprocess(
     if pipeline_ms is not None:
         kwargs["pipeline_ms"] = str(pipeline_ms)
         kwargs["ous_index"] = str(ous_index) if ous_index else None
+    if line_channels is not None:
+        kwargs["line_channels"] = line_channels
     return call_in_child(
         "almasim.services.imaging.uv_contsub:subtract_uv_continuum",
         kwargs,

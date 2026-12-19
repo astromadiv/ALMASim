@@ -623,6 +623,24 @@ def test_run_wsclean_task_fits_without_the_pipeline_line_channels(tmp_path, monk
 
 
 @pytest.mark.unit
+def test_run_wsclean_task_fits_with_the_line_channels_it_is_given(tmp_path, monkeypatch):
+    fit = {
+        "source_column": "DATA",
+        "order": 1,
+        "seconds": 1.0,
+        "channels": 8,
+        "usable_channels": 8,
+        "line_free_channels": 5,
+        "line_ranges": "1~1;3~4",
+    }
+    _, calls, log = _uv_task(tmp_path, monkeypatch, fit, line_channels="1;3~4")
+
+    assert calls[0][1]["line_channels"] == "1;3~4"
+    assert "# continuum fit: line channels given (1;3~4)" in log
+    assert "lines in channels 1~1;3~4" in log
+
+
+@pytest.mark.unit
 def test_run_wsclean_task_keeps_the_data_when_too_few_channels_are_line_free(tmp_path, monkeypatch):
     fake, _, log = _uv_task(
         tmp_path, monkeypatch, {"skipped": "only 1 of 8 usable channels are line-free"}
@@ -718,6 +736,14 @@ def test_image_from_ms_passes_pipeline_line_free(tmp_path, monkeypatch):
     refused = runner.invoke(cli.app, [*args, "--no-uv-contsub", "--pipeline-line-free"])
     assert refused.exit_code != 0
     assert "--pipeline-line-free needs --uv-contsub, --selfcal or" in click.unstyle(refused.output)
+
+    seen.clear()
+    given = runner.invoke(cli.app, [*args, "--uv-contsub", "--line-channels", "0~3;9~12"])
+    assert given.exit_code == 0, given.output
+    assert seen["line_channels"] == "0~3;9~12"
+    refused = runner.invoke(cli.app, [*args, "--no-uv-contsub", "--line-channels", "0~3"])
+    assert refused.exit_code != 0
+    assert "--line-channels needs --uv-contsub" in click.unstyle(refused.output)
 
 
 def _run_selfcal(

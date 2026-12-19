@@ -319,6 +319,12 @@ lists every option.
   source spectrum (every row's visibilities averaged per channel) and fits
   the continuum over the others; the task log's "lines in channels" lists
   them.
+- `--line-channels 0~34;129~203` gives the fit of `--uv-contsub` its line
+  channels, as ranges of the window's channels (`none`: no line): every other
+  usable channel is line-free and no line is searched for, on the spectrum or
+  in `cont.dat`. It applies to every task of the run. With the ranges a task
+  log's "lines in channels" lists, a second MS of a window (a simulation of
+  it) gets the fit the first one had.
 - `--pipeline-line-free` (off by default) also leaves out of the line-free
   channels of `--uv-contsub` and `--selfcal` the channels the ALMA pipeline
   calls line: a channel is line-free only when both ALMASim and the
@@ -513,6 +519,84 @@ solved in; a `spwmap` given as one flat list maps the windows of every table).
 The task's log says which blocks were self-calibrated. A member
 without a replay is imaged from its calibrated data, and `image-from-ms`
 names it.
+
+### A member's round trip
+
+`almasim image round-trip` takes each imaged window of a member back through
+the simulator: it observes the window's clean model and images the simulated
+visibilities as the real ones were. The real and the simulated image then differ
+only by what the simulation does not reproduce.
+
+```bash
+almasim image round-trip <member>/images/uvcontsub-alma-beam <member>/images/simulated \
+  --headers <member>/images/headers --member uid://A001/X3621/X1f5d \
+  --metadata metadata.csv --noise-model alma --noise-without calibration
+```
+
+`REAL` holds the member's `SPW-<n>_<field>` task folders, as
+`image-from-ms --by-member --cube --uv-contsub` leaves them (directly, or in
+`member.<uid>/` under it). A window is taken when its task ended (`.done`) and
+left the cube's clean model; where both places hold a folder of the same name,
+the one that was imaged is the window. For each one, in `OUTPUT/SPW-<n>_<field>/`:
+
+1. *The sky model*, `<stem>.skymodel.fits`: the cube's clean model, which holds
+   the lines, plus the continuum image's clean model in every channel, in
+   Jy/pixel. It is the sky as the antennas saw it, under the primary beam.
+2. *The simulated MS*: `almasim simulation --visibilities-only
+   --apparent-input` observes that cube with the member's row of `--metadata`
+   and the `--noise-model` ([Simulation Workflow](simulation.md)). A clean
+   model holds the real observation's calibration errors:
+   `--noise-without calibration` leaves the noise model's own out.
+3. *The image*: `image-from-ms --cube --pbcor --header-beam` on that MS, with
+   the grid, clean limits, weighting and beams of the real window's delivered
+   images (`--headers`). The phase centre is the simulated MS's, where the sky
+   model is centred. The continuum is treated as the real window's was, read
+   from its task log `REAL/SPW-<n>_<field>.log`: where the real fit subtracted
+   it, `--uv-contsub --line-channels` with the line channels that fit left out
+   (its "lines in channels"); where the real cube keeps the continuum (too few
+   line-free channels), `--no-uv-contsub`, and the simulated cube keeps it too.
+
+`--parallel` windows run at a time (default 4), each step in a process of its
+own on `--cores` cores (default 16): a job needs `--parallel` × `--cores` cores,
+and the memory of `--parallel` simulations. A window's WSClean is stopped,
+and the window fails, after `--task-timeout` seconds (default 86400): a cube of
+about 2000 channels on 16 cores can need more. A window's log is
+`OUTPUT/SPW-<n>_<field>.log`. A window whose folder exists in `OUTPUT` is left
+as it is: remove the folder to redo it. To image a window again from the MS it
+has, remove its image instead (the FITS products, `names.json`, `clean.log` and
+`clean.done`): a folder holding the simulated MS and `sim_parameters.csv` and
+no `clean.done` is imaged, not simulated. A simulation that runs past `--simulation-timeout`
+seconds (default 21600, 6 hours) is started once more, and a second overrun
+fails the window: a long-baseline window of about 1000 channels, four at a time
+on 16 cores each, can need more. Each step runs in a process group of its own,
+and every process in that group, workers included, is killed when the step ends
+or is stopped. The command exits 1 when a window fails; the other windows
+still run.
+
+The products are then named after the delivered images
+(`--keep-wsclean-names` leaves WSClean's names):
+
+| Product | Name |
+|---|---|
+| Cube from continuum-subtracted visibilities | `<stem>.cube.I.contsub.fits` |
+| Its primary-beam corrected cube, clean model, residual | `<stem>.cube.I.contsub.pbcor.fits`, `.contsub.model.fits`, `.contsub.residual.fits` |
+| A window's continuum image | `<stem>.mfs.I.fits` |
+| The continuum of a field's windows together | `<member>.<field>_sci.spw<list>.cont.I.fits` |
+| A window's cube that keeps its continuum | `<stem>.cube.I.fits` |
+| A simulated window's products | the same with `.sim` after `.I`: `<stem>.cube.I.sim.contsub.fits` |
+
+`<stem>` is the delivered image's name up to its kind, such as
+`member.uid___A001_X3621_X1f5d.HD_163296_sci.spw25`. Where the member's
+delivered image covers several windows together (`…_sci.spw17_19_21_23`), each
+window's stem names its own window (`…_sci.spw17`). A product that already has
+another name takes this one. `names.json` in each
+folder maps the names to WSClean's, and the task folders of
+`REAL/member.<uid>/` move up into `REAL`; a folder of the same name already in
+`REAL` takes in their files. A simulated window's image, in
+`clean/<ms>/SPW-0_FIELD-0/` while it is made, moves up into the window's
+folder, its log and marker as `clean.log` and `clean.done`. A `.failed` marker
+beside a `.done` one of the same task is an earlier attempt's, and is removed. `--dry-run` lists
+the windows and the names and changes nothing.
 
 ### Provenance in the FITS headers
 
