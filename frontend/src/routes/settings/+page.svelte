@@ -132,13 +132,17 @@ roots = ["/SKAO_data/cycle11", "~"]
 				<p class="m-0 text-sm text-danger" role="alert">{saveError}</p>
 			{/if}
 			<div class="flex flex-wrap items-center gap-3">
-				<button type="submit" class="btn-primary" disabled={!changed || saving}
-					>{saving ? 'Saving…' : 'Save'}</button
-				>
+				<button type="submit" class="btn-primary" disabled={!changed || saving}>
+					{saving ? 'Saving…' : 'Save'}
+				</button>
 				{#if changed}
-					<button type="button" class="btn-ghost" onclick={() => (text = profiles?.user.text ?? '')}
-						>Undo changes</button
+					<button
+						type="button"
+						class="btn-ghost"
+						onclick={() => (text = profiles?.user.text ?? '')}
 					>
+						Undo changes
+					</button>
 				{/if}
 				<p class="m-0 text-xs text-fg-muted">
 					Checked together with the site profile first: a mistake is shown here and nothing is

@@ -243,6 +243,7 @@ MS-derived size and cell the check compares with.
 | `ms_phasecenter_ra_deg`, `ms_phasecenter_dec_deg` | the field's `PHASE_DIR` in the MS | `-shift` |
 | `image_n_channels`, `image_specmode` | `NAXIS3`, tclean's `specmode` | `-channels-out` of a cube |
 | `image_start_frequency_hz`, `image_channel_width_hz`, `image_spectral_frame` | the first channel's frequency, `CDELT3`, `SPECSYS` | the cube's channels, with `--header-channels` |
+| `image_rest_frequency_hz` | `RESTFRQ` | the `RESTFRQ` of the task's images |
 
 **The delivered beam.** WSClean restores an image with the Gaussian it fits
 to its own PSF, which differs from tclean's by a few percent, and with it
@@ -585,6 +586,9 @@ the one that was imaged is the window. For each one, in `OUTPUT/SPW-<n>_<field>/
    it, `--uv-contsub --line-channels` with the line channels that fit left out
    (its "lines in channels"); where the real cube keeps the continuum (too few
    line-free channels), `--no-uv-contsub`, and the simulated cube keeps it too.
+   The images take the spectral frame (`SPECSYS`) of the real window's cube,
+   whose channels the sky model and so the simulated MS have, and the delivered
+   image's `RESTFRQ`.
 
 When the windows are done, each field's simulated windows are imaged together
 where `REAL` has a `CONT_<field>` image of two or more windows: in
@@ -593,8 +597,9 @@ on the simulated MSs of the windows the real image was made of (its task log's
 "aggregate continuum of windows"). Each window's continuum is fitted without
 the line channels its real fit left out: its own task's, which the simulated
 cube was made with, or the real aggregate's for a window whose cube keeps the
-continuum. The log is `OUTPUT/CONT_<field>.log`; a `CONT_<field>` folder that
-exists is left as it is.
+continuum. The image takes the spectral frame (`SPECSYS`) of the real one.
+The log is `OUTPUT/CONT_<field>.log`; a `CONT_<field>` folder that exists is
+left as it is.
 
 `--parallel` windows run at a time (default 4), each step in a process of its
 own on `--cores` cores (default 16): a job needs `--parallel` × `--cores` cores,
@@ -668,6 +673,14 @@ lists keeps its execution block, MS, window and field. The images made from
 another one (the continuum-subtracted cube, the primary-beam correction, the
 self-calibration products and the `clean-quality` maps) copy these cards and
 add a `HISTORY` line of their own.
+
+The frequency axis carries two cards WSClean does not set from the data.
+`SPECSYS` is `LSRK` for a task of `--by-member`, whose windows are regridded
+onto an LSRK grid, and WSClean's `TOPOCENT` for one execution block's MS, whose
+channels are topocentric. `RESTFRQ` is the delivered image's
+(`image_rest_frequency_hz`, from `image fetch-headers`), so a viewer shows the
+axis as velocities and matches the cube to the delivered one channel by
+channel; a row without one leaves the card out.
 
 ### Cleaning quality
 

@@ -44,8 +44,9 @@
 						<a
 							href={resolve('/jobs/[id]', { id: run.id })}
 							class="font-semibold text-navy no-underline hover:underline"
-							>{run.title || run.command}</a
 						>
+							{run.title || run.command}
+						</a>
 						<div class="truncate font-mono text-xs text-fg-dim" title={run.argv.join(' ')}>
 							{run.title ? `${run.command} · ` : ''}{run.short_id}
 						</div>
@@ -56,9 +57,9 @@
 					{#if showOwner}<td class="px-3 py-2.5 text-fg-muted">{run.owner}</td>{/if}
 					<td class="px-3 py-2.5 text-fg-muted">{whereLabel(run)}</td>
 					<td class="px-3 py-2.5 whitespace-nowrap text-fg-muted">{started(run)}</td>
-					<td class="px-3 py-2.5 font-mono text-xs whitespace-nowrap text-fg-muted"
-						>{elapsedLabel(run, now)}</td
-					>
+					<td class="px-3 py-2.5 font-mono text-xs whitespace-nowrap text-fg-muted">
+						{elapsedLabel(run, now)}
+					</td>
 				</tr>
 			{/each}
 		</tbody>

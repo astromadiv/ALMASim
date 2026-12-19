@@ -284,6 +284,15 @@ def _text(value: object) -> str | None:
     return text or None
 
 
+def header_rest_frequency(row: pd.Series) -> float | None:
+    """The delivered image's rest frequency in Hz (``image_rest_frequency_hz``), or None."""
+    try:
+        rest = float(image_override(row, "image_rest_frequency_hz"))  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    return rest if math.isfinite(rest) and rest > 0 else None
+
+
 def header_spectral_grid(row: pd.Series) -> tuple[float, float, int] | None:
     """The delivered cube's channels as ``(first centre Hz, width Hz, count)``,
     lowest frequency first, or None: the row is not of an LSRK cube, or its
@@ -381,6 +390,9 @@ class ImagingTask:
     # A member's cube on the delivered cube's channels: the centre of the
     # first (lowest) channel, the channel width and the channel count.
     spectral_grid: tuple[float, float, int] | None = None
+    # The delivered image's rest frequency (``RESTFRQ``), written into the
+    # task's images; None when its header has none.
+    rest_frequency_hz: float | None = None
     # A member's ALMA self-calibration, replayed: each execution block's
     # applycal entries (``alma_replay.entries_for``); None: not applied.
     selfcal: dict[str, list[dict[str, Any]]] | None = None
@@ -764,6 +776,7 @@ def build_imaging_tasks(  # noqa: C901
             provenance=row_provenance(row, ous_index_csv, indexes),
             member_windows=member_windows(row),
             line_channels=_text(image_override(row, "line_channels")),
+            rest_frequency_hz=header_rest_frequency(row),
             selfcal=(
                 member_selfcal(
                     row,

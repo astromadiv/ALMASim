@@ -38,9 +38,9 @@
 			<a href={resolve('/')} class="flex items-center gap-3 text-white no-underline">
 				<img src={asset('assets/skao-mark-white.png')} alt="" class="h-8 w-8" />
 				<span class="text-xl font-light tracking-tight">ALMASim</span>
-				<span class="hidden text-xs font-medium uppercase tracking-wide text-navy-soft sm:inline"
-					>Web console</span
-				>
+				<span class="hidden text-xs font-medium uppercase tracking-wide text-navy-soft sm:inline">
+					Web console
+				</span>
 			</a>
 			<p class="ml-auto flex items-center gap-2 text-xs text-navy-soft" role="status">
 				<span
@@ -48,9 +48,9 @@
 					aria-hidden="true"
 				></span>
 				{#if jobs.connected}
-					<a href={resolve('/jobs')} class="text-navy-soft no-underline hover:text-white"
-						>{jobs.active.length} active {jobs.active.length === 1 ? 'job' : 'jobs'}</a
-					>
+					<a href={resolve('/jobs')} class="text-navy-soft no-underline hover:text-white">
+						{jobs.active.length} active {jobs.active.length === 1 ? 'job' : 'jobs'}
+					</a>
 				{:else}
 					Console offline
 				{/if}
@@ -65,8 +65,10 @@
 					href={resolve(item.href)}
 					aria-current={current(item.href) ? 'page' : undefined}
 					class="shrink-0 rounded px-3 py-1.5 text-sm text-navy-soft aria-[current=page]:bg-white/15 aria-[current=page]:text-white"
-					data-sveltekit-preload-data>{item.label}</a
+					data-sveltekit-preload-data
 				>
+					{item.label}
+				</a>
 			{/each}
 		</nav>
 	</header>
@@ -81,8 +83,10 @@
 					href={resolve(item.href)}
 					aria-current={current(item.href) ? 'page' : undefined}
 					class="rounded px-3 py-2 text-sm font-medium text-fg-muted hover:bg-hover hover:text-navy aria-[current=page]:bg-sunk aria-[current=page]:font-bold aria-[current=page]:text-navy"
-					data-sveltekit-preload-data>{item.label}</a
+					data-sveltekit-preload-data
 				>
+					{item.label}
+				</a>
 			{/each}
 			<div class="mt-auto px-3 pt-6 text-xs text-fg-dim">© {new Date().getFullYear()} ALMASim</div>
 		</nav>

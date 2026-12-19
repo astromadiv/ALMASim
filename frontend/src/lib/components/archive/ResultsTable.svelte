@@ -77,9 +77,9 @@
 		</p>
 		<span class="flex-1"></span>
 		{#if selected.size}
-			<button type="button" class="btn-ghost px-3 py-1.5" onclick={() => (selected = new Set())}
-				>Clear ticks</button
-			>
+			<button type="button" class="btn-ghost px-3 py-1.5" onclick={() => (selected = new Set())}>
+				Clear ticks
+			</button>
 		{/if}
 		<ResultsColumnsMenu
 			bind:columnOrder
@@ -109,8 +109,9 @@
 						<th
 							scope="col"
 							class="border-b border-line-strong px-3 py-2 text-left text-xs font-semibold tracking-wide whitespace-nowrap text-fg-muted uppercase"
-							>{formatColumnName(column)}</th
 						>
+							{formatColumnName(column)}
+						</th>
 					{/each}
 				</tr>
 				<tr>
@@ -144,9 +145,9 @@
 							/>
 						</td>
 						{#each visible as column (column)}
-							<td class="max-w-xs truncate px-3 whitespace-nowrap" title={records[i][column]}
-								>{show(records[i][column])}</td
-							>
+							<td class="max-w-xs truncate px-3 whitespace-nowrap" title={records[i][column]}>
+								{show(records[i][column])}
+							</td>
 						{/each}
 					</tr>
 				{/each}

@@ -369,14 +369,16 @@
 			<h2 id="n1" class="m-0 text-xl font-semibold">Imaging run</h2>
 			{#if windowsRun}
 				<StateChip state={windowsRun.state} />
-				<a class="text-sm" href={resolve('/jobs/[id]', { id: windowsRun.id })}
-					>job {windowsRun.short_id}</a
-				>
+				<a class="text-sm" href={resolve('/jobs/[id]', { id: windowsRun.id })}>
+					job {windowsRun.short_id}
+				</a>
 				<button
 					type="button"
 					class="btn-ghost ml-auto px-3 py-1.5"
-					onclick={() => go({ windows: null, chain: null, release: null })}>Start over</button
+					onclick={() => go({ windows: null, chain: null, release: null })}
 				>
+					Start over
+				</button>
 			{/if}
 		</div>
 		{#if !windowsId}
@@ -415,8 +417,9 @@
 						type="submit"
 						class="btn-primary"
 						disabled={busy || !source.parameters || !source.images || !source.metadata}
-						>List the windows</button
 					>
+						List the windows
+					</button>
 				</div>
 			</form>
 		{:else if windowsRun && !windowsRun.finished}
@@ -469,9 +472,9 @@
 										/>
 									</td>
 									<td class="px-3 py-1.5 font-mono text-xs">{w.name}</td>
-									<td class="max-w-72 truncate px-3 py-1.5" title={sources[w.name]}
-										>{sources[w.name] ?? ''}</td
-									>
+									<td class="max-w-72 truncate px-3 py-1.5" title={sources[w.name]}>
+										{sources[w.name] ?? ''}
+									</td>
 									<td class="px-3 py-1.5 text-right font-mono">{w.pwv || '—'}</td>
 								</tr>
 							{/each}
@@ -500,10 +503,10 @@
 			<label class="flex max-w-xs flex-col gap-1 text-sm">
 				<span class="font-medium">Start from</span>
 				<input class="rounded-md border px-3 py-2 font-mono" bind:value={base} />
-				<span class="text-xs text-fg-dim"
-					>A released model (<code>alma</code>, <code>alma@1</code>) or a JSON file: it keeps the
-					values too few windows measure.</span
-				>
+				<span class="text-xs text-fg-dim">
+					A released model (<code>alma</code>, <code>alma@1</code>) or a JSON file: it keeps the
+					values too few windows measure.
+				</span>
 			</label>
 			<PathPicker
 				bind:value={folder}
@@ -523,8 +526,9 @@
 					class="btn-accent"
 					disabled={busy || chosen.size === 0 || !folder.trim()}
 					onclick={build}
-					>Measure {chosen.size} window{chosen.size === 1 ? '' : 's'} and build a candidate</button
 				>
+					Measure {chosen.size} window{chosen.size === 1 ? '' : 's'} and build a candidate
+				</button>
 			</div>
 		</section>
 	{/if}
@@ -550,9 +554,9 @@
 							{/if}
 							{#if failures[key] && Object.keys(failures[key]).length}
 								<details>
-									<summary class="cursor-pointer text-danger"
-										>{Object.keys(failures[key]).length} window(s) failed</summary
-									>
+									<summary class="cursor-pointer text-danger">
+										{Object.keys(failures[key]).length} window(s) failed
+									</summary>
 									<ul class="mt-1 font-mono text-xs">
 										{#each Object.entries(failures[key]) as [name, error] (name)}
 											<li><strong>{name}</strong>: {error.split('\n').pop()}</li>
@@ -561,9 +565,9 @@
 								</details>
 							{/if}
 							{#if key === 'extract' || key === 'fit' || key === 'validate'}
-								<span class="ml-auto"
-									><DashboardButton runId={run.id} finished={run.finished} /></span
-								>
+								<span class="ml-auto">
+									<DashboardButton runId={run.id} finished={run.finished} />
+								</span>
 							{/if}
 						{/if}
 					</li>
@@ -607,9 +611,9 @@
 												<td class="px-3 py-1"></td>
 											{:else}
 												<td class="px-3 py-1 text-right font-mono">{sig(m.median)}</td>
-												<td class="px-3 py-1 text-right font-mono whitespace-nowrap"
-													>{sig(m.low)} to {sig(m.high)}</td
-												>
+												<td class="px-3 py-1 text-right font-mono whitespace-nowrap">
+													{sig(m.low)} to {sig(m.high)}
+												</td>
 											{/if}
 											<td class="px-3 py-1 text-right font-mono">{m.windows}</td>
 											<td class="px-3 py-1 text-xs whitespace-nowrap">{m.unit}</td>
@@ -623,9 +627,9 @@
 				{/each}
 				{#if Object.keys(measurements.notes).length}
 					<details class="text-sm">
-						<summary class="cursor-pointer text-fg-muted"
-							>{Object.keys(measurements.notes).length} window(s) with something not measured</summary
-						>
+						<summary class="cursor-pointer text-fg-muted">
+							{Object.keys(measurements.notes).length} window(s) with something not measured
+						</summary>
 						<ul class="mt-2 text-xs">
 							{#each Object.entries(measurements.notes) as [name, notes] (name)}
 								<li><span class="font-mono">{name}</span>: {notes.join('; ')}</li>
@@ -645,8 +649,9 @@
 						<a
 							class="btn-secondary ml-auto px-3 py-1.5 no-underline"
 							href={`${resolve('/simulate')}?noise=${encodeURIComponent(`${folderOfChain}/${CANDIDATE_JSON}`)}`}
-							>Use in Simulate</a
 						>
+							Use in Simulate
+						</a>
 						<!-- eslint-enable svelte/no-navigation-without-resolve -->
 					{/if}
 				</div>
@@ -683,9 +688,9 @@
 				</div>
 				{#if candidate.kept.length}
 					<details class="text-sm">
-						<summary class="cursor-pointer text-fg-muted"
-							>{candidate.kept.length} value(s) kept from the base model</summary
-						>
+						<summary class="cursor-pointer text-fg-muted">
+							{candidate.kept.length} value(s) kept from the base model
+						</summary>
 						<ul class="mt-2 font-mono text-xs">
 							{#each candidate.kept as note (note)}<li>{note}</li>{/each}
 						</ul>
@@ -701,16 +706,18 @@
 					<span
 						class="rounded px-2 py-0.5 text-sm font-semibold {result.passed
 							? 'bg-ok-soft text-ok'
-							: 'bg-danger text-white'}">{result.passed ? 'passed' : 'did not pass'}</span
+							: 'bg-danger text-white'}"
 					>
+						{result.passed ? 'passed' : 'did not pass'}
+					</span>
 					<span class="text-sm text-fg-muted">{result.label} · {result.windows} window(s)</span>
 				</div>
 				<ul class="m-0 flex flex-col gap-1 p-0 text-sm">
 					{#each result.checks as check (check.name)}
 						<li class="flex gap-2">
-							<span class={check.passed ? 'text-ok' : 'text-danger'}
-								>{check.passed ? '✓' : '✗'}</span
-							>
+							<span class={check.passed ? 'text-ok' : 'text-danger'}>
+								{check.passed ? '✓' : '✗'}
+							</span>
 							<span><strong>{check.name}</strong> {check.detail}</span>
 						</li>
 					{/each}
@@ -730,9 +737,9 @@
 						<tbody>
 							{#each result.metrics as m (m.metric)}
 								<tr class="border-t border-sunk">
-									<td class="px-3 py-1 font-mono text-xs"
-										>{m.metric} <span class="text-fg-dim">({m.kind})</span></td
-									>
+									<td class="px-3 py-1 font-mono text-xs">
+										{m.metric} <span class="text-fg-dim">({m.kind})</span>
+									</td>
 									<td class="px-3 py-1 text-right font-mono">{sig(m.median)}</td>
 									<td class="px-3 py-1 text-right font-mono">{sig(m.q16)} to {sig(m.q84)}</td>
 									<td class="px-3 py-1 text-right font-mono">{sig(m.p, 2)}</td>
@@ -752,8 +759,9 @@
 							<a
 								class="btn-secondary px-3 py-1.5 no-underline"
 								href={`${resolve('/simulate')}?noise=${encodeURIComponent(released)}`}
-								>Use {released} in Simulate</a
 							>
+								Use {released} in Simulate
+							</a>
 							<!-- eslint-enable svelte/no-navigation-without-resolve -->
 						</p>
 					{:else if !result.passed}
@@ -787,10 +795,11 @@
 							<span
 								id="release-name-hint"
 								class="text-xs {releaseName && nameProblem ? 'text-danger' : 'text-fg-dim'}"
-								>{releaseName && nameProblem
-									? nameProblem
-									: "A team model's name; an existing one gets its next version."}</span
 							>
+								{releaseName && nameProblem
+									? nameProblem
+									: "A team model's name; an existing one gets its next version."}
+							</span>
 						</label>
 						{#if releaseRun}
 							<p class="m-0 flex items-center gap-2 text-sm">
@@ -806,8 +815,10 @@
 									!!nameProblem ||
 									!comparisonFile ||
 									releaseRun?.finished === false}
-								onclick={() => (confirmingRelease = true)}>Release…</button
+								onclick={() => (confirmingRelease = true)}
 							>
+								Release…
+							</button>
 						</div>
 					{/if}
 				</div>
@@ -825,9 +836,9 @@
 			released version cannot be changed or taken back from the console.
 		</p>
 		{#snippet footer()}
-			<button type="button" class="btn-ghost" onclick={() => (confirmingRelease = false)}
-				>Not yet</button
-			>
+			<button type="button" class="btn-ghost" onclick={() => (confirmingRelease = false)}>
+				Not yet
+			</button>
 			<button type="button" class="btn-accent" disabled={busy} onclick={release}>Release</button>
 		{/snippet}
 	</Dialog>

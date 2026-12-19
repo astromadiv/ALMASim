@@ -169,6 +169,39 @@ def write_sky_model(task: Path, out: Path) -> str:
     )
 
 
+def label_spectral_frame(
+    task: Path,
+    clean: Path,
+    *,
+    product: str = "wsclean-cube-image.fits",
+    images: str = "*/SPW-*/*.fits",
+) -> str:
+    """Give the simulated window's images under ``clean`` the spectral frame
+    (``SPECSYS``) of the real window's cube; returns a line saying what was done.
+    For the windows together, ``product`` is the real continuum image and
+    ``images`` the simulated one's files.
+
+    The simulated MS's channels are the sky model's, which are the real cube's,
+    but the simulator calls every MS topocentric and WSClean writes
+    ``TOPOCENT`` whatever the MS says."""
+    from astropy.io import fits
+
+    try:
+        frame = str(fits.getheader(task_product(task, product))["SPECSYS"])
+    except (OSError, KeyError, ValueError) as exc:
+        return f"# spectral frame NOT taken from the real cube: {exc}"
+    labelled = 0
+    for path in sorted(clean.glob(images)):
+        try:
+            with fits.open(path, mode="update", memmap=True) as hdus:
+                if hdus[0].header.get("SPECSYS") != frame:
+                    hdus[0].header["SPECSYS"] = (frame, "frame of the real window's cube")
+                    labelled += 1
+        except (OSError, ValueError):  # not an image
+            continue
+    return f"# spectral frame {frame}, the real cube's, written into {labelled} image(s)"
+
+
 def simulated_parameters(
     simulated: pd.DataFrame, real: pd.DataFrame, window: Window
 ) -> pd.DataFrame:
@@ -408,6 +441,8 @@ def _image(
     code = run(imaging_command(folder, o, real_line_channels(window.task)), log, None)
     if code != 0 or not list(folder.glob("clean/*/SPW-*.done")):
         return f"imaging exited with code {code}"
+    with log.open("a") as out:
+        out.write(label_spectral_frame(window.task, folder / "clean") + "\n")
     return None
 
 
@@ -521,6 +556,12 @@ def run_continuum(
         code = (run or _run)(continuum_command(folder, o), log, None)
         done = (folder / "clean" / f"{name}.done").is_file()
         error = None if code == 0 and done else f"imaging exited with code {code}"
+        if error is None:
+            with log.open("a") as out:
+                note = label_spectral_frame(
+                    cont, folder / "clean", product="wsclean-image.fits", images="CONT_*/*.fits"
+                )
+                out.write(note + "\n")
     except (OSError, ValueError, KeyError) as exc:
         error = str(exc)
     return WindowResult(name, "failed" if error else "done", error or "")
