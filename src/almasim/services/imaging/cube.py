@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from almasim.services.imaging.products import CUBE_NAME, LINE_MASK_FILENAME
+from almasim.services.imaging.products import CUBE_NAME, FAINT_NAME, LINE_MASK_FILENAME
 from almasim.services.imaging.wsclean.command import WSCleanCommand
 
 if TYPE_CHECKING:
@@ -171,6 +171,27 @@ def _line_mask_pass(cube_cmd: Sequence[str], out: Path, log) -> list[str] | None
     # The fixed mask replaces the per-channel one.
     second = WSCleanCommand.parse(cube_cmd).without("-auto-mask")
     return second.with_option("-fits-mask", mask_path).continued().argv()
+
+
+def faint_model_command(cube_cmd: Sequence[str], out: Path) -> list[str]:
+    """The cube's last command turned into its faint pass, imaging into
+    ``out/wsclean-cube-faint``: a clean of the visibilities less the cube's own
+    model (``-subtract-model``, the MODEL_DATA the cube's clean wrote), in the
+    same mask and to the same relative threshold (1 sigma where the command
+    has none), without the absolute one.
+
+    A cube cleaned to its delivered image's threshold (``-abs-threshold``, a few
+    times a channel's noise) leaves the emission below it in the residual, and
+    out of its model: 13 % of the line of uid___A001_X3734_X6a window 31 (HCO+
+    3-2, cleaned to 4.16 mJy). This pass's model is that emission, so the two
+    models together hold the sky a round trip simulates, and the cube stays
+    the one cleaned to the delivered threshold."""
+    command = WSCleanCommand.parse(cube_cmd).without("-abs-threshold", "-continue", "-make-psf")
+    command = command.with_option("-name", out / FAINT_NAME).with_option("-subtract-model")
+    if command.value("-auto-threshold") is None:
+        # Without a threshold of either kind WSClean cleans to -niter.
+        command = command.with_option("-auto-threshold", 1.0)
+    return command.with_model_update(False).argv()
 
 
 def _zero_non_finite_models(out: Path, prefix: str = CUBE_NAME) -> int:

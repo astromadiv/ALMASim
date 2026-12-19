@@ -18,6 +18,7 @@ from almasim.services.imaging.continuum import (
 )
 from almasim.services.imaging.cube import (
     _line_mask_pass,
+    faint_model_command,
     stack_channel_images,
 )
 from almasim.services.imaging.markers import (
@@ -41,6 +42,7 @@ from almasim.services.imaging.products import (
     CUBE_PBCOR_FILENAME,
     CUBE_SELFCAL_CORRECTION_FILENAME,
     CUBE_TOTAL_RESIDUAL_FILENAME,
+    FAINT_NAME,
     IMAGE_FILENAME,
     LINE_COLUMN,
     PB_FILENAME,
@@ -93,6 +95,7 @@ def run_wsclean_task(  # noqa: C901
     casa_data: str | None = None,
     continuum_restart: bool = False,
     cube_line_mask: bool = False,
+    cube_faint_model: bool = False,
     noise_products: bool = False,
     pb_dish_diameter: float | None = None,
     provenance: Provenance | None = None,
@@ -145,6 +148,11 @@ def run_wsclean_task(  # noqa: C901
     per solution interval (``self_calibrate``); everything after it, the
     continuum subtraction included, reads the corrected data.
 
+    With ``cube_faint_model`` (needs ``single_window``) the cube is followed
+    by its faint pass (``faint_model_command``): a clean of what the cube's
+    own left in the visibilities, whose model is kept as
+    ``wsclean-cube-faint-model.fits``.
+
     With ``noise_products``, where self-calibration was applied, what it
     removed is imaged too (``_selfcal_noise_products``): the correction and
     the total residual (kept residual + correction) of the continuum and the
@@ -186,6 +194,11 @@ def run_wsclean_task(  # noqa: C901
         if not single_window:
             raise ValueError("cube_line_mask writes MODEL_DATA: it needs single_window")
         # The second pass continues from this one's model visibilities.
+        commands[-1] = WSCleanCommand.parse(commands[-1]).with_model_update(True).argv()
+    if cube_faint_model and cube_command:
+        if not single_window:
+            raise ValueError("cube_faint_model reads MODEL_DATA: it needs single_window")
+        # The faint pass subtracts this one's model visibilities.
         commands[-1] = WSCleanCommand.parse(commands[-1]).with_model_update(True).argv()
     required = [IMAGE_FILENAME] * bool(command) + [CUBE_IMAGE_FILENAME] * bool(cube_command)
     if cube_command and contsub_order is not None:
@@ -394,6 +407,7 @@ def run_wsclean_task(  # noqa: C901
             cube_products=cube_products,
             contsub_order=contsub_order,
             cube_line_mask=bool(cube_line_mask and cube_command),
+            cube_faint_model=bool(cube_faint_model and cube_command),
             after_images=after_images,
             pb_dish_diameter=pb_dish_diameter,
             # A member's window is regridded onto an LSRK grid; one EB's own
@@ -407,6 +421,28 @@ def run_wsclean_task(  # noqa: C901
             shutil.rmtree(single_window_ms, ignore_errors=True)
 
 
+def _faint_model(task: TaskRun, commands: list[list[str]]) -> None:
+    """The cube's faint pass (``faint_model_command``): its command joins
+    ``commands`` and its model is stacked into ``wsclean-cube-faint-model.fits``;
+    its other images are removed."""
+    out = task.out
+    faint = faint_model_command(commands[-1], out)
+    with task.log_path.open("a", encoding="utf-8") as log:
+        log.write("# cube faint pass: a clean of what the cube's own left, for its model\n")
+        log.flush()
+        commands.append(faint)
+        task.run(faint, log)
+        try:
+            channels = stack_channel_images(
+                out, prefix=FAINT_NAME, keep=("model",), provenance=task.header()
+            )
+        except Exception as exc:
+            raise task.fail(f"Could not stack the faint pass's model: {exc}") from exc
+        for leftover in out.glob(f"{FAINT_NAME}-MFS-*.fits"):
+            leftover.unlink(missing_ok=True)
+        log.write(f"# cube faint pass: model of {channels.get('model', 0)} channels kept\n")
+
+
 def _run_and_mark(  # noqa: C901
     task: TaskRun,
     *,
@@ -416,6 +452,7 @@ def _run_and_mark(  # noqa: C901
     cube_products: Sequence[str] | None = None,
     contsub_order: int | None = None,
     cube_line_mask: bool = False,
+    cube_faint_model: bool = False,
     after_images: Callable[[], None] | None = None,
     pb_dish_diameter: float | None = None,
     spectral_frame: str | None = None,
@@ -460,6 +497,8 @@ def _run_and_mark(  # noqa: C901
                     f"# continuum-subtracted cube (order {contsub_order}): "
                     f"{fit['line_fraction']:.1%} of the fitted pixels' channels clipped as line\n"
                 )
+    if cube_faint_model and CUBE_IMAGE_FILENAME in required:
+        _faint_model(task, commands)
     if after_images is not None:
         after_images()
     missing = [name for name in required if not (out / name).is_file()]

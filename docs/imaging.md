@@ -312,6 +312,14 @@ lists every option.
   dirty to keep. The cube run lets WSClean reorder the visibilities, which
   keeps three files open per channel; `almasim` raises its soft open-file
   limit to the hard one at start-up, and every job it submits inherits that.
+- `--cube-faint-model` (off by default) follows the cube with a faint pass:
+  WSClean cleans the visibilities less the cube's own model
+  (`-subtract-model`), in the cube's mask and to its relative threshold,
+  without the absolute one. A cube cleaned to its delivered image's threshold
+  leaves the emission below it in the residual; this pass's model,
+  `wsclean-cube-faint-model.fits`, is that emission. The cube and its
+  products are the same with and without it, and the pass takes about the
+  cube's time again. `image round-trip` adds the model to its sky model.
 - `--uv-contsub` subtracts the continuum from the visibilities (CASA
   `uvcontsub`) before imaging. It is on by default for every cube made from
   single-window copies; `--no-uv-contsub` keeps the continuum in the cube,
@@ -549,7 +557,13 @@ the one that was imaged is the window. For each one, in `OUTPUT/SPW-<n>_<field>/
    Where the real cube keeps the continuum, both models come from the same
    visibilities, and the cube's gives only its departure from its own mean
    over the channels: each pixel's mean over the channels is then the
-   continuum image's model, and no flux is counted twice.
+   continuum image's model, and no flux is counted twice. A cube cleaned to
+   its delivered image's threshold leaves the emission below it in its
+   residual and out of its model (13 % of a bright line cleaned to three
+   times a channel's noise). Where the real window was imaged with
+   `--cube-faint-model`, its `wsclean-cube-faint-model.fits` holds that
+   emission and is added to the lines, so the simulated cube has it as the
+   real one does.
 2. *The simulated MS*: `almasim simulation --visibilities-only
    --apparent-input` observes that cube with the member's row of `--metadata`
    and the `--noise-model` ([Simulation Workflow](simulation.md)). A clean
@@ -591,6 +605,7 @@ The products are then named after the delivered images
 | A window's continuum image | `<stem>.mfs.I.fits` |
 | The continuum of a field's windows together | `<member>.<field>_sci.spw<list>.cont.I.fits` |
 | A window's cube that keeps its continuum | `<stem>.cube.I.fits` |
+| The model of what a cube's clean left (`--cube-faint-model`) | `<stem>.cube.I.contsub.faintmodel.fits` |
 | A simulated window's products | the same with `.sim` after `.I`: `<stem>.cube.I.sim.contsub.fits` |
 
 The `<list>` of a continuum of the windows together names the windows the image

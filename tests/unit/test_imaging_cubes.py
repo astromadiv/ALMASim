@@ -1177,6 +1177,60 @@ def test_run_wsclean_task_cleans_the_cube_again_inside_the_line_mask(tmp_path, m
 
 
 @pytest.mark.unit
+def test_run_wsclean_task_keeps_the_model_of_what_the_cubes_clean_left(tmp_path, monkeypatch):
+    fake = _FakeCubeWsclean()
+    monkeypatch.setattr(subprocess, "Popen", fake)
+    patch_everywhere(
+        monkeypatch,
+        imaging_ms_single_window,
+        "extract_single_window_ms_subprocess",
+        lambda *a, **k: {"rows": 1, "bytes": 0},
+    )
+    (task,), _ = _tasks(tmp_path, cube=cli_image.CubeOptions(), single_window=True)
+    cube_command = [*task.cube_command[:-1], "-abs-threshold", "0.004Jy", task.cube_command[-1]]
+
+    imaging_task.run_wsclean_task(
+        command=task.command,
+        cube_command=cube_command,
+        output_dir=str(task.output_dir),
+        ms_path=str(task.ms_path),
+        spw=task.spw,
+        threads=2,
+        single_window=True,
+        cube_faint_model=True,
+    )
+
+    _, cube, faint = fake.calls
+    assert "-update-model-required" in cube, "the faint pass subtracts the cube's model"
+    assert faint[faint.index("-name") + 1].endswith("wsclean-cube-faint")
+    assert "-subtract-model" in faint and "-no-update-model-required" in faint
+    assert "-abs-threshold" not in faint and "-auto-threshold" in faint
+    out = task.output_dir
+    assert fits.getdata(out / imaging_products.FAINT_MODEL_FILENAME).shape[1] == 8
+    assert sorted(p.name for p in out.glob("wsclean-cube-faint*")) == [
+        "wsclean-cube-faint-model.fits"
+    ]
+    assert fits.getdata(out / "wsclean-cube-image.fits").shape[1] == 8, "the cube is the cube's"
+    marker = json.loads(imaging_markers.imaging_marker_path(out).read_text())
+    assert len(marker["commands"]) == 3
+    assert (
+        "cube faint pass: model of 8 channels kept"
+        in imaging_markers.imaging_log_path(out).read_text()
+    )
+
+    with pytest.raises(ValueError, match="cube_faint_model reads MODEL_DATA"):
+        imaging_task.run_wsclean_task(
+            command=[],
+            cube_command=["wsclean", "-name", "c", "x.ms"],
+            output_dir="x",
+            ms_path="x",
+            spw=1,
+            threads=1,
+            cube_faint_model=True,
+        )
+
+
+@pytest.mark.unit
 def test_cube_line_mask_needs_the_single_window_copy():
     with pytest.raises(ValueError, match="cube_line_mask writes MODEL_DATA"):
         imaging_task.run_wsclean_task(

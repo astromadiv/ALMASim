@@ -15,6 +15,7 @@ from pathlib import Path
 # How many values each option this module removes or replaces takes.
 _ARITY = {
     "-abs-mem": 1,
+    "-abs-threshold": 1,
     "-auto-mask": 1,
     "-auto-threshold": 1,
     "-beam-shape": 3,
@@ -28,6 +29,7 @@ _ARITY = {
     "-niter": 1,
     "-no-update-model-required": 0,
     "-spws": 1,
+    "-subtract-model": 0,
     "-temp-dir": 1,
     "-update-model-required": 0,
 }

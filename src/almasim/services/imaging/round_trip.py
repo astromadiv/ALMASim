@@ -44,6 +44,7 @@ from almasim.services.imaging.member_plan import member_task_name
 
 CUBE_MODEL = "wsclean-cube-model.fits"
 CONTINUUM_MODEL = "wsclean-model.fits"
+FAINT_MODEL = "wsclean-cube-faint-model.fits"
 NAMES_FILE = "names.json"
 """In a folder whose products are renamed: the WSClean name each file had."""
 
@@ -120,12 +121,29 @@ def write_sky_model(task: Path, out: Path) -> str:
     image's the mean of all the channels, lines included. The cube's model then
     gives only its departure from its own mean over the channels, so each
     pixel's mean over the channels is the continuum image's model and nothing
-    is counted twice."""
+    is counted twice.
+
+    A task imaged with ``--cube-faint-model`` also has the model of what the
+    cube's clean left below its threshold (``wsclean-cube-faint-model.fits``):
+    it is added to the lines, so the sky holds the emission the real cube shows
+    in its residual too."""
     from astropy.io import fits
 
     with fits.open(task_product(task, CUBE_MODEL)) as cube:
         header = cube[0].header.copy()
         lines = np.nan_to_num(cube[0].data.astype(np.float32))
+    faint = 0.0
+    try:
+        faint_path = task_product(task, FAINT_MODEL)
+    except FileNotFoundError:
+        faint_path = None
+    if faint_path is not None:
+        below = np.nan_to_num(fits.getdata(faint_path).astype(np.float32))
+        if below.shape != lines.shape:
+            raise ValueError(f"{task}: faint model {below.shape} and cube {lines.shape} differ")
+        faint = float(below.sum())
+        lines += below
+        del below
     continuum = np.nan_to_num(fits.getdata(task_product(task, CONTINUUM_MODEL)).astype(np.float32))
     if continuum.shape[-2:] != lines.shape[-2:]:
         raise ValueError(f"{task}: continuum {continuum.shape} and cube {lines.shape} grids differ")
@@ -135,12 +153,17 @@ def write_sky_model(task: Path, out: Path) -> str:
     sky = lines + continuum.reshape(1, 1, *continuum.shape[-2:])
     header["BUNIT"] = "JY/PIXEL"
     header["HISTORY"] = "ALMASim round trip: wsclean-cube-model (lines) + wsclean-model (continuum)"
+    if faint_path is not None:
+        header["HISTORY"] = (
+            "ALMASim round trip: + wsclean-cube-faint-model (below the cube's clean)"
+        )
     if kept:
         header["HISTORY"] = "ALMASim round trip: the cube model less its mean over the channels"
     out.parent.mkdir(parents=True, exist_ok=True)
     fits.writeto(out, sky, header, overwrite=True)
     return (
         f"{out.name}: {sky.shape}; lines {float(lines.sum()):.4g} Jy summed over channels"
+        f"{f' ({faint:.4g} Jy of them from the faint pass)' if faint_path is not None else ''}"
         f"{' (less their mean, the cube keeps the continuum)' if kept else ''}, "
         f"continuum {float(continuum.sum()):.4g} Jy per channel"
     )
@@ -449,6 +472,8 @@ def _product_names(stem: str, kind: str, tag: str, contsub: bool) -> dict[str, s
     }
     for part in ("model", "residual", "psf", "dirty", "pb", "linemask"):
         names[f"{prefix}{part}.fits"] = f"{base}.{part}.fits"
+    if kind == "cube":
+        names[FAINT_MODEL] = f"{base}.faintmodel.fits"
     return names
 
 
