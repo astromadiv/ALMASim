@@ -160,10 +160,10 @@ def test_the_server_offers_every_tool_and_prompt(slurm, capsys):
 
     tools, prompts, listed, prompt = asyncio.run(session())
     assert set(tools) == {tool.__name__ for tool in mcp_server.TOOLS}
-    assert tools["submit_command"].inputSchema["required"] == ["argv"]
+    assert tools["submit_command"].input_schema["required"] == ["argv"]
     assert "CLI's own parser" in tools["submit_command"].description
-    assert tools["show_run"].annotations.readOnlyHint is True
-    assert tools["cancel_run"].annotations.readOnlyHint is False
+    assert tools["show_run"].annotations.read_only_hint is True
+    assert tools["cancel_run"].annotations.read_only_hint is False
     assert prompts == set(mcp_server.PROMPTS)
     assert "image my MS" in prompt.messages[0].content.text
     assert listed is not None

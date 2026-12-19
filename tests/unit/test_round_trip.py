@@ -234,6 +234,28 @@ def test_a_window_is_simulated_and_imaged_as_the_real_one(tmp_path):
 
 
 @pytest.mark.unit
+def test_the_simulated_images_take_the_real_cubes_spectral_frame(tmp_path):
+    task = _task(tmp_path / "real")
+    clean = tmp_path / "sim" / "clean"
+    simulated = clean / "sim_0.ms" / "SPW-0_FIELD-0"
+    simulated.mkdir(parents=True)
+    for name in ("wsclean-cube-image.fits", "wsclean-image.fits"):
+        fits.writeto(simulated / name, np.zeros((1, 1, 2, 2), np.float32))
+        fits.setval(simulated / name, "SPECSYS", value="TOPOCENT")
+    (simulated / "notes.fits").write_text("not an image")
+
+    assert "NOT taken" in trip.label_spectral_frame(task, clean), "the real cube has no header"
+    assert fits.getheader(simulated / "wsclean-image.fits")["SPECSYS"] == "TOPOCENT"
+
+    (task / "wsclean-cube-image.fits").unlink()
+    fits.writeto(task / "wsclean-cube-image.fits", np.zeros((1, 1, 2, 2), np.float32))
+    fits.setval(task / "wsclean-cube-image.fits", "SPECSYS", value="LSRK")
+    assert "LSRK" in (note := trip.label_spectral_frame(task, clean)) and "2 image(s)" in note
+    for name in ("wsclean-cube-image.fits", "wsclean-image.fits"):
+        assert fits.getheader(simulated / name)["SPECSYS"] == "LSRK"
+
+
+@pytest.mark.unit
 def test_the_real_windows_log_says_which_channels_its_fit_left_out(tmp_path):
     task = _task(tmp_path, log="# nothing about the continuum\n")
     log = task.with_name(task.name + ".log")
@@ -542,7 +564,8 @@ def _alive(pid: int) -> bool:
     stat = Path(f"/proc/{pid}/stat")
     try:
         return stat.read_text().split(")")[-1].split()[0] != "Z"
-    except FileNotFoundError:
+    except (FileNotFoundError, ProcessLookupError):
+        # The process was reaped before the open or between the open and the read.
         return False
 
 
