@@ -375,19 +375,19 @@ def _in_thread(tool: Callable[..., Any]) -> Callable[..., Any]:
 
 def build_server(user_profile: Path | None = None):
     """The MCP server, with every tool and prompt registered."""
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
     from mcp.types import ToolAnnotations
 
     global _user_profile
     _user_profile = user_profile
     # Warnings only: the SDK logs every request at INFO on stderr.
-    server = FastMCP("almasim", instructions=INSTRUCTIONS, log_level="WARNING")
+    server = MCPServer("almasim", instructions=INSTRUCTIONS, log_level="WARNING")
     for tool in TOOLS:
         server.add_tool(
             _in_thread(tool),
             name=tool.__name__,
             description=tool.__doc__,
-            annotations=ToolAnnotations(readOnlyHint=tool.__name__ in READ_ONLY),
+            annotations=ToolAnnotations(read_only_hint=tool.__name__ in READ_ONLY),
         )
     for name, prompt in PROMPTS.items():
         server.prompt(name=name, description=prompt.__doc__)(prompt)
