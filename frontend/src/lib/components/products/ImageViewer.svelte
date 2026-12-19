@@ -227,8 +227,10 @@
 		<button
 			type="button"
 			class="btn-ghost px-2 py-1 text-xs"
-			onclick={() => (view = { scale: 1, panX: 0, panY: 0 })}>Reset view</button
+			onclick={() => (view = { scale: 1, panX: 0, panY: 0 })}
 		>
+			Reset view
+		</button>
 		{#if loading}<Spinner />{/if}
 	</div>
 

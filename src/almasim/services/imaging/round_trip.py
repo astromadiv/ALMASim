@@ -169,6 +169,31 @@ def write_sky_model(task: Path, out: Path) -> str:
     )
 
 
+def label_spectral_frame(task: Path, clean: Path) -> str:
+    """Give the simulated window's images under ``clean`` the spectral frame
+    (``SPECSYS``) of the real window's cube; returns a line saying what was done.
+
+    The simulated MS's channels are the sky model's, which are the real cube's,
+    but the simulator calls every MS topocentric and WSClean writes
+    ``TOPOCENT`` whatever the MS says."""
+    from astropy.io import fits
+
+    try:
+        frame = str(fits.getheader(task_product(task, "wsclean-cube-image.fits"))["SPECSYS"])
+    except (OSError, KeyError, ValueError) as exc:
+        return f"# spectral frame NOT taken from the real cube: {exc}"
+    labelled = 0
+    for path in sorted(clean.glob("*/SPW-*/*.fits")):
+        try:
+            with fits.open(path, mode="update", memmap=True) as hdus:
+                if hdus[0].header.get("SPECSYS") != frame:
+                    hdus[0].header["SPECSYS"] = (frame, "frame of the real window's cube")
+                    labelled += 1
+        except (OSError, ValueError):  # not an image
+            continue
+    return f"# spectral frame {frame}, the real cube's, written into {labelled} image(s)"
+
+
 def simulated_parameters(
     simulated: pd.DataFrame, real: pd.DataFrame, window: Window
 ) -> pd.DataFrame:
@@ -396,6 +421,8 @@ def _image(
     code = run(imaging_command(folder, o, real_line_channels(window.task)), log, None)
     if code != 0 or not list(folder.glob("clean/*/SPW-*.done")):
         return f"imaging exited with code {code}"
+    with log.open("a") as out:
+        out.write(label_spectral_frame(window.task, folder / "clean") + "\n")
     return None
 
 

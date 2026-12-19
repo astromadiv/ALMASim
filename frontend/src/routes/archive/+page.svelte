@@ -264,16 +264,18 @@
 			<h2 id="s1" class="m-0 text-xl font-semibold">Find observations</h2>
 			{#if queryRun}
 				<StateChip state={queryRun.state} />
-				<a href={resolve('/jobs/[id]', { id: queryRun.id })} class="text-sm"
-					>job {queryRun.short_id}</a
-				>
+				<a href={resolve('/jobs/[id]', { id: queryRun.id })} class="text-sm">
+					job {queryRun.short_id}
+				</a>
 			{/if}
 			{#if queryId || csvParam}
 				<button
 					type="button"
 					class="btn-ghost ml-auto px-3 py-1.5"
-					onclick={() => go({ query: null, csv: null, resolve: null })}>New search</button
+					onclick={() => go({ query: null, csv: null, resolve: null })}
 				>
+					New search
+				</button>
 			{/if}
 		</div>
 
@@ -289,9 +291,9 @@
 					</div>
 				</form>
 				<details class="text-sm">
-					<summary class="cursor-pointer text-fg-muted"
-						>Or open a results CSV you saved before</summary
-					>
+					<summary class="cursor-pointer text-fg-muted">
+						Or open a results CSV you saved before
+					</summary>
 					<div class="mt-3 flex flex-wrap items-end gap-3">
 						<div class="min-w-72 flex-1">
 							<PathPicker bind:value={openCsv} label="Results CSV" kind="file" />
@@ -300,8 +302,10 @@
 							type="button"
 							class="btn-secondary"
 							disabled={!openCsv.trim()}
-							onclick={() => go({ csv: openCsv.trim(), query: null, resolve: null })}>Open</button
+							onclick={() => go({ csv: openCsv.trim(), query: null, resolve: null })}
 						>
+							Open
+						</button>
 					</div>
 				</details>
 			{:else if !loadError}
@@ -340,26 +344,27 @@
 				<p class="m-0 text-sm text-fg-muted">The query found nothing. Try fewer filters.</p>
 			{:else}
 				<ResultsTable records={results.records} columns={results.columns} bind:selected />
-				<label class="flex items-center gap-2 text-sm"
-					><input type="checkbox" bind:checked={listFiles} /> List the files inside each archive, to pick
-					single files such as the cleaned images</label
-				>
+				<label class="flex items-center gap-2 text-sm">
+					<input type="checkbox" bind:checked={listFiles} /> List the files inside each archive, to pick
+					single files such as the cleaned images
+				</label>
 				<div class="flex flex-wrap items-center gap-3">
 					<button
 						type="button"
 						class="btn-primary"
 						disabled={!uids.length || busy}
 						onclick={resolveProducts}
-						>Find the products of {uids.length} observation{uids.length === 1 ? '' : 's'}</button
 					>
+						Find the products of {uids.length} observation{uids.length === 1 ? '' : 's'}
+					</button>
 					<p class="m-0 text-xs text-fg-muted">
 						Asks the archive what each observation has to download (a short job).
 					</p>
 					{#if selected.size && resultsCsv}
 						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolved; only the query string is appended -->
-						<a href={simulateHref} class="btn-secondary ml-auto no-underline"
-							>Simulate them instead</a
-						>
+						<a href={simulateHref} class="btn-secondary ml-auto no-underline">
+							Simulate them instead
+						</a>
 					{/if}
 				</div>
 			{/if}
@@ -374,9 +379,9 @@
 				<h2 id="s3" class="m-0 text-xl font-semibold">Download</h2>
 				{#if resolveRun}
 					<StateChip state={resolveRun.state} />
-					<a href={resolve('/jobs/[id]', { id: resolveRun.id })} class="text-sm"
-						>job {resolveRun.short_id}</a
-					>
+					<a href={resolve('/jobs/[id]', { id: resolveRun.id })} class="text-sm">
+						job {resolveRun.short_id}
+					</a>
 				{/if}
 			</div>
 			{#if resolveRun && !resolveRun.finished}
@@ -433,21 +438,21 @@
 								placeholder="*_bp.*"
 								bind:value={excludeText}
 							/>
-							<span class="text-xs text-fg-muted"
-								>Comma-separated name patterns: <code>*</code> any text, <code>?</code> one character.
+							<span class="text-xs text-fg-muted">
+								Comma-separated name patterns: <code>*</code> any text, <code>?</code> one character.
 								They pick among the files inside the archives when the products were found with “list
-								the files inside each archive”, and among whole archives otherwise.</span
-							>
+								the files inside each archive”, and among whole archives otherwise.
+							</span>
 						</label>
-						<label class="flex items-start gap-2 text-sm"
-							><input type="checkbox" class="mt-1" bind:checked={pb} />
-							<span
-								>With each <code>*.pbcor.fits</code> image, its primary beam (<code
-									>*.pb.fits.gz</code
-								>) and the image before primary-beam correction (<code>*.image.fits</code>, written
-								next to them)</span
-							></label
-						>
+						<label class="flex items-start gap-2 text-sm">
+							<input type="checkbox" class="mt-1" bind:checked={pb} />
+							<span>
+								With each <code>*.pbcor.fits</code> image, its primary beam (<code>
+									*.pb.fits.gz
+								</code>) and the image before primary-beam correction (<code>*.image.fits</code>,
+								written next to them)
+							</span>
+						</label>
 						<PathPicker bind:value={destination} label="Destination" allowCreate required />
 						<p class="m-0 text-sm" class:text-danger={space && space.free_bytes < downloadBytes}>
 							{picked.count} file{picked.count === 1 ? '' : 's'}, {formatBytes(downloadBytes)} to download{space
@@ -455,23 +460,24 @@
 								: ''}.
 							{#if space && space.free_bytes < downloadBytes}<strong>Not enough space.</strong>{/if}
 							{#if unpack || calibrate}
-								<span class="text-fg-muted">Unpacking and calibrating need several times more.</span
-								>
+								<span class="text-fg-muted">
+									Unpacking and calibrating need several times more.
+								</span>
 							{/if}
 						</p>
 						<fieldset class="flex flex-col gap-2 text-sm">
 							<legend class="mb-1 font-medium">Then, on Slurm</legend>
-							<label class="flex items-center gap-2"
-								><input type="checkbox" bind:checked={extract} disabled={unpack || calibrate} /> Extract
-								the tar archives</label
-							>
-							<label class="flex items-center gap-2"
-								><input type="checkbox" bind:checked={unpack} disabled={calibrate} /> Make raw MeasurementSets</label
-							>
-							<label class="flex items-center gap-2"
-								><input type="checkbox" bind:checked={calibrate} /> Restore the calibration (calibrated
-								MeasurementSets)</label
-							>
+							<label class="flex items-center gap-2">
+								<input type="checkbox" bind:checked={extract} disabled={unpack || calibrate} /> Extract
+								the tar archives
+							</label>
+							<label class="flex items-center gap-2">
+								<input type="checkbox" bind:checked={unpack} disabled={calibrate} /> Make raw MeasurementSets
+							</label>
+							<label class="flex items-center gap-2">
+								<input type="checkbox" bind:checked={calibrate} /> Restore the calibration (calibrated
+								MeasurementSets)
+							</label>
 						</fieldset>
 						{#if unpack || calibrate}
 							<PathPicker
@@ -489,8 +495,10 @@
 									!destination.trim() ||
 									downloadBytes === 0 ||
 									(space !== null && space.free_bytes < downloadBytes)}
-								onclick={download}>Download {formatBytes(downloadBytes)}</button
+								onclick={download}
 							>
+								Download {formatBytes(downloadBytes)}
+							</button>
 						</div>
 					</div>
 				</div>

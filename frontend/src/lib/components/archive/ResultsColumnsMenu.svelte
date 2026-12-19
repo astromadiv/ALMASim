@@ -79,13 +79,17 @@
 					<button
 						type="button"
 						class="text-xs text-accent hover:underline"
-						onclick={() => (hiddenColumns = new Set())}>All</button
+						onclick={() => (hiddenColumns = new Set())}
 					>
+						All
+					</button>
 					<button
 						type="button"
 						class="text-xs text-accent hover:underline"
-						onclick={() => (hiddenColumns = new Set(columnOrder))}>None</button
+						onclick={() => (hiddenColumns = new Set(columnOrder))}
 					>
+						None
+					</button>
 				</div>
 			</div>
 			<!-- Pinned columns (always visible, not reorderable) -->
@@ -118,8 +122,10 @@
 				>
 					<span
 						class="cursor-grab select-none text-fg-muted hover:text-gray-500"
-						aria-label="Drag to reorder">⠇⠇</span
+						aria-label="Drag to reorder"
 					>
+						⠇⠇
+					</span>
 					<input
 						type="checkbox"
 						checked={!hiddenColumns.has(col)}

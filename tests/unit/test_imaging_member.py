@@ -729,6 +729,16 @@ def test_a_member_cube_takes_the_delivered_cubes_channels(tmp_path):
     assert CubeOptions()  # the option's cube is any cube
 
 
+def test_a_task_takes_the_delivered_images_rest_frequency():
+    from almasim.services.imaging.wsclean_plan import header_rest_frequency
+
+    assert header_rest_frequency(pd.Series({"image_rest_frequency_hz": 2.675576e11})) == 2.675576e11
+    for value in (float("nan"), "unknown", 0.0):
+        row = pd.Series({"image_rest_frequency_hz": value}, dtype=object)
+        assert header_rest_frequency(row) is None
+    assert header_rest_frequency(pd.Series({"image_n_channels": 4})) is None, "no column"
+
+
 @pytest.mark.unit
 def test_each_blocks_replayed_self_calibration_goes_to_the_combining_step(tmp_path, monkeypatch):
     def fake_extract(ms, spw, fields, out, **_):

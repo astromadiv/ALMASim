@@ -118,6 +118,19 @@ def test_stamping_relabels_the_spectral_frame_wsclean_wrote(tmp_path):
 
 
 @pytest.mark.unit
+def test_stamping_writes_the_delivered_images_rest_frequency(tmp_path):
+    image = _image(tmp_path / "wsclean-image.fits", SPECSYS="TOPOCENT")
+    provenance = provenance_header(Provenance.for_ms([f"{EB}.ms"], {EB: ROW}), ["wsclean"])
+
+    stamp_fits(image, provenance, rest_frequency_hz=float("nan"))
+    assert "RESTFRQ" not in fits.getheader(image), "a header without one gives none"
+
+    # An already stamped file (a stacked cube) takes it too.
+    assert not stamp_fits(image, provenance, rest_frequency_hz=267.5576e9)
+    assert fits.getheader(image)["RESTFRQ"] == 267.5576e9
+
+
+@pytest.mark.unit
 def test_a_parameter_row_finds_the_index_above_its_ms(tmp_path):
     index = _index(tmp_path / "downloads" / "ous_index.csv")
     ms = tmp_path / "downloads" / "archive_ms" / "calibrated_ms" / f"{EB}.ms.split.cal"

@@ -218,9 +218,9 @@
 	});
 </script>
 
-<svelte:head
-	><title>{selected ? `${selected.name} · Run` : 'Run a command'} · ALMASim</title></svelte:head
->
+<svelte:head>
+	<title>{selected ? `${selected.name} · Run` : 'Run a command'} · ALMASim</title>
+</svelte:head>
 
 <div class="flex flex-col gap-5">
 	<div class="flex flex-col gap-1">
@@ -282,8 +282,10 @@
 								class="rounded px-2 py-1.5 text-left text-sm text-fg-muted hover:bg-hover hover:text-navy aria-[current=true]:bg-sunk aria-[current=true]:font-bold aria-[current=true]:text-navy"
 								aria-current={selected?.name === command.name}
 								title={command.summary}
-								onclick={() => pick(command)}>{command.name}</button
+								onclick={() => pick(command)}
 							>
+								{command.name}
+							</button>
 						{/each}
 					</div>
 				{:else}
@@ -329,9 +331,9 @@
 										<select class="rounded-md border px-3 py-2" bind:value={resources.partition}>
 											<option value="">Default ({plan?.resources.partition ?? 'none'})</option>
 											{#each cluster?.partitions ?? [] as p (p.name)}
-												<option value={p.name} disabled={!p.up}
-													>{p.name}{p.up ? '' : ' (down)'}</option
-												>
+												<option value={p.name} disabled={!p.up}>
+													{p.name}{p.up ? '' : ' (down)'}
+												</option>
 											{/each}
 										</select>
 									</label>
@@ -397,9 +399,9 @@
 								</p>
 							{/if}
 							<label class="flex flex-col gap-1 text-sm">
-								<span class="font-medium"
-									>Title <span class="font-normal text-fg-dim">(optional)</span></span
-								>
+								<span class="font-medium">
+									Title <span class="font-normal text-fg-dim">(optional)</span>
+								</span>
 								<input
 									class="rounded-md border px-3 py-2"
 									placeholder="e.g. Band 3 galaxies, noise rerun"

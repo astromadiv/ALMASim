@@ -125,8 +125,10 @@
 					type="button"
 					class="rounded-full px-3 py-1 font-mono text-xs text-fg-muted aria-pressed:bg-navy aria-pressed:text-white"
 					aria-pressed={stream === option}
-					onclick={() => (stream = option)}>{option}.log</button
+					onclick={() => (stream = option)}
 				>
+					{option}.log
+				</button>
 			{/each}
 		</div>
 		<span class="text-xs text-fg-muted">
@@ -139,12 +141,14 @@
 				class="btn-secondary px-3 py-1 text-xs"
 				aria-pressed={follow}
 				onclick={() => (follow ? (follow = false) : resumeFollowing())}
-				>{follow ? 'Pause' : 'Follow'}</button
 			>
+				{follow ? 'Pause' : 'Follow'}
+			</button>
 		{/if}
 		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an API download, not a page -->
-		<a class="btn-secondary px-3 py-1 text-xs no-underline" href={downloadHref} download>Download</a
-		>
+		<a class="btn-secondary px-3 py-1 text-xs no-underline" href={downloadHref} download>
+			Download
+		</a>
 	</div>
 	{#if error}
 		<div class="px-5 pb-3"><ErrorMessage {error} title="Could not read the log" /></div>

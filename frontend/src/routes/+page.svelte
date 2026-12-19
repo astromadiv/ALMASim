@@ -116,8 +116,9 @@
 					href={resolve('/jobs/[id]', { id: run.id })}
 					class="flex items-baseline gap-3 border-b border-sunk pb-2 text-fg no-underline"
 				>
-					<span class="w-28 shrink-0 truncate text-sm font-semibold text-fg-muted">{run.owner}</span
-					>
+					<span class="w-28 shrink-0 truncate text-sm font-semibold text-fg-muted">
+						{run.owner}
+					</span>
 					<span class="min-w-0 flex-1 truncate text-sm">{run.title || run.command}</span>
 					<StateChip state={run.state} />
 				</a>
@@ -139,9 +140,9 @@
 					>
 						<span class="font-semibold text-navy">{run.title || run.command}</span>
 						<span class="font-mono text-xs text-fg-muted">{run.command} · {run.short_id}</span>
-						<span class="text-xs text-fg-dim"
-							>{new Date((run.finished_at ?? run.created_at) * 1000).toLocaleString()}</span
-						>
+						<span class="text-xs text-fg-dim">
+							{new Date((run.finished_at ?? run.created_at) * 1000).toLocaleString()}
+						</span>
 					</a>
 					<!-- eslint-enable svelte/no-navigation-without-resolve -->
 				{/each}

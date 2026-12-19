@@ -280,17 +280,18 @@
 			<h2 id="i1" class="m-0 text-xl font-semibold">Measurement sets</h2>
 			{#if paramsRun}
 				<StateChip state={paramsRun.state} />
-				<a class="text-sm" href={resolve('/jobs/[id]', { id: paramsRun.id })}
-					>job {paramsRun.short_id}</a
-				>
+				<a class="text-sm" href={resolve('/jobs/[id]', { id: paramsRun.id })}>
+					job {paramsRun.short_id}
+				</a>
 			{/if}
 			{#if paramsId || csvParam}
 				<button
 					type="button"
 					class="btn-ghost ml-auto px-3 py-1.5"
 					onclick={() => go({ params: null, csv: null, image: null, quality: null })}
-					>Start over</button
 				>
+					Start over
+				</button>
 			{/if}
 		</div>
 		{#if !paramsId && !csvParam}
@@ -313,9 +314,9 @@
 					<label class="flex items-center gap-2 pb-2 text-sm">
 						<input type="checkbox" bind:checked={allSpws} /> Every window and field, calibrators too
 					</label>
-					<button type="submit" class="btn-primary ml-auto" disabled={busy || !folder.trim()}
-						>Work out the imaging parameters</button
-					>
+					<button type="submit" class="btn-primary ml-auto" disabled={busy || !folder.trim()}>
+						Work out the imaging parameters
+					</button>
 				</div>
 			</form>
 			<details class="text-sm">
@@ -329,8 +330,9 @@
 						class="btn-secondary"
 						disabled={!openCsv.trim()}
 						onclick={() => go({ csv: openCsv.trim(), params: null, image: null, quality: null })}
-						>Open</button
 					>
+						Open
+					</button>
 				</div>
 			</details>
 		{:else if paramsRun && !paramsRun.finished}
@@ -371,12 +373,13 @@
 								<td class="px-3 py-1.5">
 									<span
 										class="rounded px-2 py-0.5 text-xs font-semibold {TILE[states[i] ?? 'waiting']}"
-										>{states[i] ?? 'waiting'}</span
 									>
+										{states[i] ?? 'waiting'}
+									</span>
 								</td>
-								<td class="max-w-56 truncate px-3 py-1.5 font-mono text-xs" title={row.filename}
-									>{task.msDir.split('/').pop()}</td
-								>
+								<td class="max-w-56 truncate px-3 py-1.5 font-mono text-xs" title={row.filename}>
+									{task.msDir.split('/').pop()}
+								</td>
 								<td class="px-3 py-1.5 font-mono text-xs">{task.name}</td>
 								<td class="max-w-48 truncate px-3 py-1.5" title={task.source}>{task.source}</td>
 								<td class="px-3 py-1.5 text-right font-mono">{fmt(task.frequencyGhz, 3)}</td>
@@ -416,8 +419,10 @@
 					type="button"
 					class="btn-accent"
 					disabled={busy || !outputRoot.trim() || !imaging}
-					onclick={startImaging}>Image {rows.length} window{rows.length === 1 ? '' : 's'}</button
+					onclick={startImaging}
 				>
+					Image {rows.length} window{rows.length === 1 ? '' : 's'}
+				</button>
 				<p class="m-0 text-xs text-fg-muted">
 					Then <code>clean-quality</code> runs on the results, once imaging succeeds.
 				</p>
@@ -433,17 +438,17 @@
 				<h2 id="i3" class="m-0 text-xl font-semibold">Imaging</h2>
 				{#if imageRun}
 					<StateChip state={imageRun.state} />
-					<a class="text-sm" href={resolve('/jobs/[id]', { id: imageRun.id })}
-						>job {imageRun.short_id}</a
-					>
+					<a class="text-sm" href={resolve('/jobs/[id]', { id: imageRun.id })}>
+						job {imageRun.short_id}
+					</a>
 				{/if}
 				<span class="text-sm text-fg-muted">
 					{counts.done} done · {counts.running} running · {counts.failed} failed · {counts.waiting} waiting
 				</span>
 				{#if imageRun}
-					<span class="ml-auto"
-						><DashboardButton runId={imageRun.id} finished={imageRun.finished} /></span
-					>
+					<span class="ml-auto">
+						<DashboardButton runId={imageRun.id} finished={imageRun.finished} />
+					</span>
 				{/if}
 			</div>
 			{#if tasks.length}
@@ -474,9 +479,9 @@
 				<h3 class="m-0 text-base font-semibold">Clean quality</h3>
 				{#if qualityRun}
 					<StateChip state={qualityRun.state} />
-					<a class="text-sm" href={resolve('/jobs/[id]', { id: qualityRun.id })}
-						>job {qualityRun.short_id}</a
-					>
+					<a class="text-sm" href={resolve('/jobs/[id]', { id: qualityRun.id })}>
+						job {qualityRun.short_id}
+					</a>
 					{#if qualityRun.state === 'pending'}
 						<span class="text-sm text-fg-muted">runs when imaging succeeds</span>
 					{/if}
@@ -489,23 +494,26 @@
 							<tr class="text-left text-fg-muted">
 								<th scope="col" class="px-2 py-1 whitespace-nowrap">Task</th>
 								{#each qualityColumns as column (column)}
-									<th scope="col" class="px-2 py-1 text-right whitespace-nowrap"
-										>{QUALITY_COLUMNS[column]}</th
-									>
+									<th scope="col" class="px-2 py-1 text-right whitespace-nowrap">
+										{QUALITY_COLUMNS[column]}
+									</th>
 								{/each}
 							</tr>
 						</thead>
 						<tbody>
 							{#each quality.records as record, i (i)}
 								<tr class="border-t border-sunk">
-									<td class="px-2 py-1 font-mono whitespace-nowrap" title={record.task}
-										>{shortMs(record.task.split('/')[0])} {record.task.split('/').pop()}</td
-									>
+									<td class="px-2 py-1 font-mono whitespace-nowrap" title={record.task}>
+										{shortMs(record.task.split('/')[0])}
+										{record.task.split('/').pop()}
+									</td>
 									{#each qualityColumns as column (column)}
 										<td
 											class="px-2 py-1 text-right font-mono whitespace-nowrap"
-											title={record[column]}>{qualityValue(record[column])}</td
+											title={record[column]}
 										>
+											{qualityValue(record[column])}
+										</td>
 									{/each}
 								</tr>
 							{/each}
