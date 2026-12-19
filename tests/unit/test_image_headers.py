@@ -352,6 +352,8 @@ def test_the_header_gives_the_first_channel_and_the_frame() -> None:
     assert math.isnan(float(geometry["image_rest_frequency_hz"])), "no RESTFRQ card"
     header["RESTFRQ"] = 2.675576e11
     assert image_geometry(header)["image_rest_frequency_hz"] == 2.675576e11
+    header["RESTFRQ"] = "unknown"
+    assert math.isnan(float(image_geometry(header)["image_rest_frequency_hz"]))
     header["CTYPE3"] = "STOKES"
     assert math.isnan(float(image_geometry(header)["image_start_frequency_hz"]))
 
