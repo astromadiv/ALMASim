@@ -62,8 +62,10 @@
 					type="button"
 					class="rounded-full px-4 py-1.5 text-sm font-medium text-fg-muted aria-pressed:bg-navy aria-pressed:text-white"
 					aria-pressed={owner === option.value}
-					onclick={() => (owner = option.value)}>{option.label}</button
+					onclick={() => (owner = option.value)}
 				>
+					{option.label}
+				</button>
 			{/each}
 		</div>
 		<div role="group" aria-label="Which states" class="flex flex-wrap gap-2">
@@ -73,9 +75,10 @@
 					class="rounded-full border border-line-strong bg-surface px-3.5 py-1.5 text-sm font-medium text-navy hover:bg-hover aria-pressed:border-navy aria-pressed:bg-navy aria-pressed:text-white"
 					aria-pressed={stateFilter === option.value}
 					onclick={() => (stateFilter = option.value)}
-					>{option.label}
-					<span class="ml-1 text-xs opacity-75">{counts[option.value]}</span></button
 				>
+					{option.label}
+					<span class="ml-1 text-xs opacity-75">{counts[option.value]}</span>
+				</button>
 			{/each}
 		</div>
 		<label class="ml-auto flex min-w-56 flex-1 sm:flex-none">

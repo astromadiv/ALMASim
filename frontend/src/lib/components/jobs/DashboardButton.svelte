@@ -51,7 +51,9 @@
 		class="btn-secondary no-underline"
 		href={`${consoleUrl()}/api/v2/jobs/${runId}/dashboard/status`}
 		target="_blank"
-		rel="noopener noreferrer">Dask dashboard</a
+		rel="noopener noreferrer"
 	>
+		Dask dashboard
+	</a>
 	<!-- eslint-enable svelte/no-navigation-without-resolve -->
 {/if}

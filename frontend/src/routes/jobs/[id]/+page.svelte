@@ -135,9 +135,9 @@
 		`${consoleUrl()}/api/v2/files/download?path=${encodeURIComponent(`${dir}/${name}`)}`;
 </script>
 
-<svelte:head
-	><title>{run ? `${run.title || run.command} · Jobs` : 'Job'} · ALMASim</title></svelte:head
->
+<svelte:head>
+	<title>{run ? `${run.title || run.command} · Jobs` : 'Job'} · ALMASim</title>
+</svelte:head>
 
 <div class="flex flex-col gap-5">
 	<nav aria-label="Breadcrumb" class="text-sm text-fg-muted">
@@ -168,27 +168,31 @@
 				<DashboardButton runId={run.id} finished={run.finished} />
 				<button type="button" class="btn-secondary" onclick={copyCommand}>Copy command</button>
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolved; only the query string is appended -->
-				<a class="btn-secondary no-underline" href={`${resolve('/run')}?from=${run.id}`}
-					>Edit and run</a
-				>
+				<a class="btn-secondary no-underline" href={`${resolve('/run')}?from=${run.id}`}>
+					Edit and run
+				</a>
 				{#if isMine}
-					<button type="button" class="btn-secondary" disabled={busy} onclick={runAgain}
-						>Run again</button
-					>
+					<button type="button" class="btn-secondary" disabled={busy} onclick={runAgain}>
+						Run again
+					</button>
 					{#if !run.finished}
 						<button
 							type="button"
 							class="btn-secondary border-danger text-danger"
 							disabled={busy}
-							onclick={() => (confirmingCancel = true)}>Cancel job</button
+							onclick={() => (confirmingCancel = true)}
 						>
+							Cancel job
+						</button>
 					{:else}
 						<button
 							type="button"
 							class="btn-secondary border-danger text-danger"
 							disabled={busy}
-							onclick={() => (confirmingDelete = true)}>Delete</button
+							onclick={() => (confirmingDelete = true)}
 						>
+							Delete
+						</button>
 					{/if}
 				{/if}
 			</div>
@@ -200,9 +204,9 @@
 				{#each run.parents as parent, i (parent)}
 					{#if i > 0},
 					{/if}
-					<a class="font-mono" href={resolve('/jobs/[id]', { id: parent })}
-						>{jobs.get(parent)?.short_id ?? parent.slice(-10)}</a
-					>
+					<a class="font-mono" href={resolve('/jobs/[id]', { id: parent })}>
+						{jobs.get(parent)?.short_id ?? parent.slice(-10)}
+					</a>
 					{#if jobs.get(parent)}({jobs.get(parent)?.state}){/if}
 				{/each}
 			</p>
@@ -223,8 +227,10 @@
 							aria-controls="panel-{option.value}"
 							aria-selected={tab === option.value}
 							class="border-b-2 border-transparent px-1 py-2.5 text-sm font-medium whitespace-nowrap text-fg-muted aria-selected:border-magenta aria-selected:font-bold aria-selected:text-navy"
-							onclick={() => (tab = option.value)}>{option.label}</button
+							onclick={() => (tab = option.value)}
 						>
+							{option.label}
+						</button>
 					{/each}
 				</div>
 				<div role="tabpanel" id="panel-{tab}" aria-labelledby="tab-{tab}">
@@ -275,9 +281,9 @@
 					{:else}
 						<p class="m-0 px-5 pt-4 text-sm">
 							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolved; only the query string is appended -->
-							<a href={`${resolve('/products')}?dir=${encodeURIComponent(run.run_dir)}`}
-								>Open the run folder in Products</a
-							>
+							<a href={`${resolve('/products')}?dir=${encodeURIComponent(run.run_dir)}`}>
+								Open the run folder in Products
+							</a>
 							<span class="text-fg-muted">to look at its images and cubes.</span>
 						</p>
 						<ul class="m-0 flex list-none flex-col p-2">
@@ -392,9 +398,9 @@
 				: ''}. Runs that wait on it will not start. What it already wrote stays in its folders.
 		</p>
 		{#snippet footer()}
-			<button type="button" class="btn-ghost" onclick={() => (confirmingCancel = false)}
-				>Keep it running</button
-			>
+			<button type="button" class="btn-ghost" onclick={() => (confirmingCancel = false)}>
+				Keep it running
+			</button>
 			<button type="button" class="btn-danger" disabled={busy} onclick={cancel}>Cancel job</button>
 		{/snippet}
 	</Dialog>
@@ -408,9 +414,9 @@
 			undone.
 		</p>
 		{#snippet footer()}
-			<button type="button" class="btn-ghost" onclick={() => (confirmingDelete = false)}
-				>Keep it</button
-			>
+			<button type="button" class="btn-ghost" onclick={() => (confirmingDelete = false)}>
+				Keep it
+			</button>
 			<button type="button" class="btn-danger" disabled={busy} onclick={remove}>Delete</button>
 		{/snippet}
 	</Dialog>

@@ -48,12 +48,12 @@
 			onchange={(e) => (value = e.currentTarget.checked)}
 		/>
 		<label for={fieldId} class="flex min-w-0 flex-col">
-			<span class="text-sm font-medium text-fg"
-				>{label}
-				<code class="ml-1 inline-block text-xs font-normal whitespace-nowrap text-fg-dim"
-					>{flag}</code
-				></span
-			>
+			<span class="text-sm font-medium text-fg">
+				{label}
+				<code class="ml-1 inline-block text-xs font-normal whitespace-nowrap text-fg-dim">
+					{flag}
+				</code>
+			</span>
 			{#if param.help}<span class="text-xs text-fg-muted">{param.help}</span>{/if}
 		</label>
 	</div>
@@ -68,11 +68,12 @@
 	/>
 {:else}
 	<div class="flex flex-col gap-1">
-		<label for={fieldId} class="text-sm font-medium text-fg"
-			>{label}
-			<code class="ml-1 inline-block text-xs font-normal whitespace-nowrap text-fg-dim">{flag}</code
-			></label
-		>
+		<label for={fieldId} class="text-sm font-medium text-fg">
+			{label}
+			<code class="ml-1 inline-block text-xs font-normal whitespace-nowrap text-fg-dim">
+				{flag}
+			</code>
+		</label>
 		{#if param.multiple}
 			<textarea
 				id={fieldId}
