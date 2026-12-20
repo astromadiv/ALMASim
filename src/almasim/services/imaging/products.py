@@ -25,14 +25,6 @@ CONTSUB_FILENAME = f"{CUBE_NAME}-image.contsub.fits"
 LINE_MASK_FILENAME = f"{CUBE_NAME}-linemask.fits"
 
 
-# The cube's faint pass (``cube.faint_model_command``): a clean of what the
-# cube's own left in the visibilities, whose model is kept.
-FAINT_NAME = f"{CUBE_NAME}-faint"
-
-
-FAINT_MODEL_FILENAME = f"{FAINT_NAME}-model.fits"
-
-
 # The primary beam and the primary-beam corrected image, continuum and cube
 # (``primary_beam.primary_beam_correct``).
 PB_FILENAME = "wsclean-pb.fits"

@@ -815,7 +815,6 @@ class ImageFromMsOptions:
     cube_products: str
     join_channels: bool
     cube_line_mask: bool
-    cube_faint_model: bool
     cube_reorder: bool
     plan_only: bool
     ous_index: Path | None
@@ -1343,18 +1342,6 @@ def image_from_ms(
         ),
         rich_help_panel="Spectral cube",
     ),
-    cube_faint_model: bool = typer.Option(
-        False,
-        "--cube-faint-model/--no-cube-faint-model",
-        help=(
-            "After the cube, clean what its own clean left in the visibilities (WSClean "
-            "-subtract-model, the same mask, no absolute threshold) and keep that model as "
-            "wsclean-cube-faint-model.fits: the emission below the cube's clean threshold, "
-            "which image round-trip adds to its sky model. The cube is unchanged. Off by "
-            "default; with --cube and --single-window-ms; about the cube's time again."
-        ),
-        rich_help_panel="Spectral cube",
-    ),
     cube_reorder: bool = typer.Option(
         True,
         "--cube-reorder/--cube-no-reorder",
@@ -1536,7 +1523,6 @@ def _image_from_ms_options(o: ImageFromMsOptions) -> tuple[ImagingOptions, ExecO
         join_channels=o.join_channels,
         continuum_restart=o.continuum_restart,
         cube_line_mask=o.cube_line_mask,
-        cube_faint_model=o.cube_faint_model,
         pbcor=o.pbcor,
         aggregate_continuum=o.aggregate_continuum,
         aggregate_line_free=o.aggregate_line_free,
@@ -1907,7 +1893,6 @@ def image_set(
         cube_products=",".join(CUBE_PRODUCTS),
         join_channels=False,
         cube_line_mask=True,
-        cube_faint_model=False,
         cube_reorder=True,
         plan_only=False,
         ous_index=None,

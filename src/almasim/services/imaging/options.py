@@ -57,7 +57,6 @@ class ImagingOptions:
     join_channels: bool = False
     continuum_restart: bool = False
     cube_line_mask: bool = False
-    cube_faint_model: bool = False
     pbcor: bool = False
     # Also image all the windows of each field together (aggregate.py).
     aggregate_continuum: bool = False
@@ -127,9 +126,6 @@ class ImagingOptions:
             "continuum_restart": self.continuum_restart and self.single_window,
             "cube_line_mask": (
                 self.cube_line_mask and self.cube is not None and self.single_window
-            ),
-            "cube_faint_model": (
-                self.cube_faint_model and self.cube is not None and self.single_window
             ),
             "noise_products": self.selfcal.noise_products,
         }

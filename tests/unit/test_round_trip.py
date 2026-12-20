@@ -133,23 +133,6 @@ def test_a_cube_that_keeps_the_continuum_gives_the_sky_only_its_departure_from_i
 
 
 @pytest.mark.unit
-def test_the_sky_model_takes_in_what_the_cubes_clean_left(tmp_path):
-    task = _task(tmp_path)
-    faint = np.zeros((1, 3, 4, 4), dtype=np.float32)
-    faint[0, 1, 2, 3] = 0.25
-    fits.writeto(task / trip.FAINT_MODEL, faint)
-
-    said = trip.write_sky_model(task, tmp_path / "out" / "sky.fits")
-
-    sky = fits.getdata(tmp_path / "out" / "sky.fits")
-    assert sky[0, 1, 2, 3] == 0.25 and sky[0, 1, 2, 2] == 2.0
-    assert "lines 2.25 Jy" in said and "0.25 Jy of them from the faint pass" in said
-    names = trip._product_names("stem", "cube", "", True)
-    assert names[trip.FAINT_MODEL] == "stem.cube.I.contsub.faintmodel.fits"
-    assert trip.FAINT_MODEL not in trip._product_names("stem", "mfs", "", False)
-
-
-@pytest.mark.unit
 def test_the_continuum_of_the_windows_together_is_named_after_those_imaged(tmp_path):
     real = tmp_path / "real"
     task = _task(real)
