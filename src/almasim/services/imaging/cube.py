@@ -101,13 +101,27 @@ def line_mask_from_channels(
     *,
     prefix: str = CUBE_NAME,
     sigma: float = 3.0,
+    seed_sigma: float = 5.0,
+    channel_sigma: float = 5.0,
+    min_channels: int = 3,
 ) -> int:
-    """Write the cube's moment-0 mask from WSClean's per-channel images; its pixel count.
+    """Write the cube's line mask from WSClean's per-channel images; its pixel count.
 
-    The channel images ``<prefix>-NNNN-image.fits`` are summed, the sum is
-    thresholded at ``sigma`` times its robust noise (1.4826 x MAD) and the
-    result grown by one beam (the median BMAJ of the channels). 0 (and no
-    file) when the run left no channel images or nothing is above it.
+    The channel images ``<prefix>-NNNN-image.fits`` are summed (the moment-0
+    map) and the sum is thresholded at ``sigma`` times its robust noise
+    (1.4826 x MAD). Of the islands above it, the mask keeps those that hold a
+    seed: a pixel of the sum above ``seed_sigma`` times its noise, or a pixel
+    above ``channel_sigma`` times its channel's noise in ``min_channels``
+    channels or more (every channel, in a cube of fewer). The result is grown
+    by one beam (the median BMAJ of the channels). 0 (and no file) when the
+    run left no channel images or nothing qualifies.
+
+    The seeds keep the noise out and a narrow line in. A sum over a wide window
+    has hundreds of noise peaks above 3 sigma, one island each, and a line in a
+    few of its channels, or one that moves across the source with velocity, is
+    diluted in it: member X3734_X6a window 31 (3838 channels, the line in about
+    260) gave 423 islands with 3 % of their pixels on the source, and its
+    second pass left a third of the line in the residual (2026-12-20).
     """
     import numpy as np
     from astropy.io import fits
@@ -122,7 +136,10 @@ def line_mask_from_channels(
     )
     if not paths:
         return 0
+    from almasim.services.imaging.stats import robust_sigma
+
     moment = None
+    bright = None  # per pixel, the channels it is above channel_sigma in
     beams = []
     for path in paths:
         with fits.open(path) as hdus:
@@ -130,13 +147,22 @@ def line_mask_from_channels(
             beams.append(float(hdus[0].header.get("BMAJ", 0.0)))
             header = hdus[0].header.copy()
         moment = plane if moment is None else moment + plane
-    if moment is None:  # pragma: no cover - paths is not empty
+        noise = robust_sigma(plane)
+        above = plane > channel_sigma * noise if noise > 0 else np.zeros(plane.shape, bool)
+        bright = above.astype(np.int32) if bright is None else bright + above
+    if moment is None or bright is None:  # pragma: no cover - paths is not empty
         return 0
     from almasim.services.imaging.fits_io import write_fits_atomic
     from almasim.services.imaging.fits_wcs import beam_pixels
     from almasim.services.imaging.stats import moment_mask
 
-    mask = moment_mask(moment, beam_pixels(header, float(np.median(beams))), sigma)
+    mask = moment_mask(
+        moment,
+        beam_pixels(header, float(np.median(beams))),
+        sigma,
+        seed_sigma=seed_sigma,
+        core=bright >= min(min_channels, len(paths)),
+    )
     if not mask.any():
         return 0
     write_fits_atomic(
@@ -146,7 +172,8 @@ def line_mask_from_channels(
 
 
 def _line_mask_pass(cube_cmd: Sequence[str], out: Path, log) -> list[str] | None:
-    """The cube's second pass: ``-continue`` inside the moment-0 mask of the first.
+    """The cube's second pass: ``-continue`` inside the line mask of the first
+    (:func:`line_mask_from_channels`).
 
     Each channel's ``-auto-mask`` is built from that channel alone, so the
     faint parts of a line, below 3 sigma in every channel but clear in their

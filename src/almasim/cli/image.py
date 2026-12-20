@@ -1334,10 +1334,11 @@ def image_from_ms(
         True,
         "--cube-line-mask/--no-cube-line-mask",
         help=(
-            "Clean the cube a second time (-continue) inside the moment-0 mask of the first "
-            "pass: a line's faint parts, below each channel's own auto-mask but clear in the "
-            "sum, are cleaned too (default; with --cube and --single-window-ms; ~2x the cube "
-            "time)."
+            "Clean the cube a second time (-continue) inside the line mask of the first pass: "
+            "where the channels' sum is above 3 sigma, in the islands that are above 5 sigma "
+            "in the sum or in 3 channels or more. A line's faint parts, below each channel's "
+            "own auto-mask but clear in the sum, are cleaned too (default; with --cube and "
+            "--single-window-ms; ~2x the cube time)."
         ),
         rich_help_panel="Spectral cube",
     ),
