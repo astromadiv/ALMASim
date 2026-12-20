@@ -51,6 +51,8 @@ def test_rows_of_one_group_are_imaged_together_whatever_their_ms(tmp_path):
 
     (joint,) = tasks
     assert skipped == 0 and joint.output_dir == tmp_path / "CONT_NGC_1"
+    # No window folder is made here, so WSClean's temporary files go in the task's own.
+    assert joint.command[joint.command.index("-temp-dir") + 1] == str(joint.output_dir)
     assert [Path(w["ms_path"]).name for w in joint.aggregate] == [
         "spw13.sim_0.ms",
         "spw19.sim_0.ms",

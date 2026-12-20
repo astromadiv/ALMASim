@@ -860,6 +860,10 @@ def _aggregate_task(
     options[at + 1 : at + 3] = [str(pixels), str(pixels)]
     joint = replace(joint, options=tuple(options))
     joint = joint.with_option("-scale", f"{cell}asec").with_option("-name", outdir / "wsclean")
+    if joint.value("-temp-dir") == str(first.output_dir):
+        # WSClean's temporary files in the task's own folder: the first window's
+        # need not exist (--aggregate-only never makes it).
+        joint = joint.with_option("-temp-dir", outdir)
     if header_beam:
         beams = [beam for beam in (beam_arguments(row, "aggregate") for row in rows) if beam]
         if beams:
