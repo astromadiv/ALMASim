@@ -1165,7 +1165,7 @@ def test_line_mask_pass_continues_inside_the_mask(tmp_path, monkeypatch):
         "x.ms",
     ]
     log = (tmp_path / "log").read_text()
-    assert "120 pixels; second pass" in log and "nothing above 3 sigma" in log
+    assert "120 pixels; second pass" in log and "no line found in the first pass" in log
 
 
 @pytest.mark.unit
