@@ -190,7 +190,7 @@ def _line_mask_pass(cube_cmd: Sequence[str], out: Path, log) -> list[str] | None
         if blanked:
             log.write(f"# cube line mask: {blanked} channel model(s) were NaN (no data); zeroed\n")
     if not pixels:
-        log.write("# cube line mask: nothing above 3 sigma in the moment-0 map; one pass\n")
+        log.write("# cube line mask: no line found in the first pass; one pass\n")
         log.flush()
         return None
     log.write(f"# cube line mask: {pixels} pixels; second pass inside it\n")
