@@ -844,7 +844,7 @@ def _print_download_summary(
     if show_extraction_failures and extraction_failed:
         typer.echo(
             f"Extraction failed: {len(extraction_failed)} (tar kept on disk; "
-            "re-run `almasim products extract` on it)",
+            "re-run `almasim visibilities extract` on it)",
             err=True,
         )
         for tar_path in extraction_failed:

@@ -68,7 +68,7 @@ with no tunnel. The app and its installation notes are in
   simulation's FITS products in its run folder (`outputs/`) unless you choose
   another folder.
 - The terminal sees the same runs: `almasim jobs list`, `almasim jobs logs -f
-  <run>`, `almasim submit …`.
+  <run>`, `almasim submit …` ([Runs from the terminal](#runs-from-the-terminal)).
 
 ## The pages
 
@@ -233,6 +233,257 @@ The screenshots come from the console the end-to-end tests drive
 (`frontend/e2e/screenshots.spec.ts`), where every command is an instant
 stand-in.
 
+## Runs
+
+A run is one `almasim` command line submitted as a job, by the console, by
+`almasim submit` or by the [MCP server](mcp.md). All three plan it with the
+same policy and write the same run folder.
+
+### Where a run runs
+
+Each run has an executor:
+
+- `slurm` (the default): a Slurm batch job (`sbatch`), followed with `squeue`
+  and `sacct`.
+- `server`: a process on the machine the console (or `almasim submit`) runs
+  on, for a machine without Slurm or for the commands that need the internet
+  on a cluster whose compute nodes have none. At most two server runs of a
+  user run at a time and the rest wait as queued; each runs under `nice` and
+  `ionice`, in a session of its own, so stopping or restarting the console
+  does not stop it. Of the resources it takes only the CPU count.
+
+The profile chooses: `executor = "server"` at its top sends every command
+there, `[commands."<name>"] executor = "server"` one command
+([Profiles](#profiles)).
+
+### What the job adds to the command line
+
+The command line a run records (`job.json`, the job page's *Parameters*) is
+the one given plus what the cluster needs, where the caller gave no value of
+their own:
+
+| Added | For | When |
+| --- | --- | --- |
+| `--backend slurm` | `visibilities unpack`, `visibilities calibrate`, `image image-from-ms`, `noise extract`, `noise fit`, `noise validate`, and a `products download` that extracts, unpacks or calibrates | the run is on Slurm: its job is then a small driver whose tasks go to Slurm workers of their own |
+| `--slurm-queue`, `--slurm-project` | the same commands, on the Slurm backend | the profile's `[slurm]` names a partition, an account |
+| `--slurm-queue` | `predict` | the profile names a partition |
+| `--casa-data-root` | `products download`, `visibilities unpack`, `visibilities calibrate`, `image image-from-ms`, `noise validate`, and a `simulation` with `--ms-export` | the profile's `[tools] casa_data` is set |
+| `--skip-casa-data-update` | `products download`, `visibilities unpack`, `visibilities calibrate` | the run is on Slurm |
+| `--wsclean-bin` | `image image-from-ms`, `clean`, `noise validate` | the profile's `[tools] wsclean` is set |
+| `--yes` | `metadata`, `products download` | always: a job has no terminal to answer a confirmation |
+| `--site` | `noise promote` | always; a `--models-dir` is refused, so a run releases a model into the site's folder only |
+
+Then come the profile's own `args` for the command. An option the caller
+gave is never changed.
+
+### The run folder
+
+`<runs root>/<yyyy-mm-dd>/<run id>/`: the day is the run's creation day in
+UTC, and the id is a 26-character ULID, so ids sort by creation time. The
+last 10 characters are the short id the listings show.
+
+| File | What it holds |
+| --- | --- |
+| `job.json` | the manifest: command line, executor, resources, owner, title, the runs it waits for, its Slurm job id |
+| `status.json` | written by the job itself: when and on which host the command started, when it ended, its exit code and the signal that stopped it |
+| `stdout.log`, `stderr.log` | the command's output |
+| `job.sbatch`, `slurm.out` | a Slurm run's batch script and `sbatch`'s own output |
+| `server.pid`, `server.out` | a server run's process and its wrapper's own output |
+| `dashboard.json` | where the run's Dask dashboard is, while it serves one |
+
+`{run_dir}` in an argument stands for the run folder and is filled in when
+the job runs (`--save-csv {run_dir}/results.csv`); the command also has it as
+`$ALMASIM_RUN_DIR`. The manifest keeps the placeholder, so a run started again
+writes into its own new folder.
+
+### The states of a run
+
+| State | Meaning |
+| --- | --- |
+| `pending` | recorded, not submitted: it waits for an earlier run |
+| `queued` | submitted, not started |
+| `running` | its command started |
+| `succeeded` | the command exited 0 |
+| `failed` | the command exited with another code |
+| `cancelled` | stopped by its owner (the job records the signal), or never started because an earlier run did not succeed |
+| `lost` | it ended without reporting how: a node failure, or a kill for memory |
+
+### Runs that wait for runs
+
+A run can wait for others (`almasim submit --after`, the console's chains
+such as *Noise models*). A Slurm run after Slurm runs is submitted at once
+with an `afterok` dependency; any other waits as `pending` and is submitted
+when the runs it waits for have succeeded. When one of them fails or is
+cancelled, the waiting run becomes `cancelled`, with the reason "an earlier
+step did not succeed".
+
+## Runs from the terminal
+
+`almasim submit` and `almasim jobs` work on the same runs as the console,
+with the same profile.
+
+```bash
+almasim submit --cpus 8 --memory 32G --time 06:00:00 --title "X6a cubes" \
+  image image-from-ms params.csv out --cube
+```
+
+The options before the command are the job's; everything from the command's
+name on is the command line.
+
+| `almasim submit` option | What it sets |
+| --- | --- |
+| `--partition`, `--account`, `--cpus`, `--memory`, `--time` | the Slurm resources, over the profile's for the command (without either: 1 CPU, `4G`, `02:00:00`) |
+| `--title` | a name for the run |
+| `--after <run>` | start only when that run has succeeded; repeatable |
+| `--wait` | wait for the run to end; exit 1 unless it succeeded |
+| `--profile` | a user profile other than `$ALMASIM_PROFILE` |
+
+It prints the run's short id, its Slurm job or "the server node", and its
+folder.
+
+| Command | What it does |
+| --- | --- |
+| `almasim jobs list` | your runs, newest first (`--limit`, 20 by default); `--all` adds the team's |
+| `almasim jobs show <run>` | one run: command, state and its reason, executor and Slurm job, resources, host, exit code, folder |
+| `almasim jobs logs <run>` | its `stdout.log`; `--stderr` for `stderr.log`, `-f` to follow until it ends |
+| `almasim jobs cancel <run>` | stops a run of yours that has not ended |
+| `almasim jobs delete <run>` | removes the folder of a run of yours that has ended (it asks first; `--yes` does not) |
+| `almasim jobs resubmit <run>` | a new run with the same command line and resources |
+
+`<run>` is a run's id, or at least 4 characters from its start or its end,
+as long as they name one run.
+
+## Profiles
+
+A profile says where runs go and what they run with. It is TOML, in two
+files that add up:
+
+- the **site profile**, named by `ALMASIM_SITE_PROFILE` (the shared install's
+  `almasim.sh` sets it): what every user shares;
+- the **user profile**, `$ALMASIM_PROFILE` or
+  `~/.config/almasim/almasim.toml` (the console's *Settings* page edits it):
+  optional, unless it is named.
+
+Tables merge key by key and the user's value wins; a list replaces the
+site's. An unknown key is an error, so a misspelt one never falls back to a
+default. Without either file the built-in defaults apply.
+
+```toml
+runs_root = "/SKAO_data/cycle11/almasim-runs"
+roots = ["/SKAO_data/cycle11", "~"]
+executor = "slurm"
+
+[python]
+executable = "/SKAO_data/cycle11/almasim/env/bin/python"
+setup = ["export OPENBLAS_NUM_THREADS=1"]
+
+[tools]
+wsclean = "/path/to/bin/wsclean"
+casa_data = "/SKAO_data/cycle11/.casa-data"
+noise_models = "/SKAO_data/cycle11/almasim/noise-models"
+
+[slurm]
+partition = "zwickyA-CPU"
+account = ""
+
+[slurm.partitions.zwickyA-CPU]
+cpus = 96
+memory = "770G"
+
+[commands."image image-from-ms"]
+cpus = 4
+memory = "16G"
+time = "2-00:00:00"
+```
+
+| Key | Meaning | Default |
+| --- | --- | --- |
+| `runs_root` | where run folders are made | `~/almasim-runs` |
+| `roots` | the folders the console's file browser and *Products* may open and write in, with the runs root | `["~"]` |
+| `executor` | `slurm` or `server`, for every command whose own table names none | `slurm` |
+| `[python] executable` | the Python that runs jobs | the one that submits |
+| `[python] setup` | shell lines a Slurm job runs first | none |
+| `[tools] wsclean` | the WSClean binary jobs use | `wsclean` on the PATH |
+| `[tools] casa_data` | the CASA data folder jobs use | none |
+| `[tools] noise_models` | the folder of the team's own [noise models](noise_models.md#the-teams-own-models) | none |
+| `[slurm] partition`, `account` | the partition and account of a job that names none; `""` is none | Slurm's own |
+| `[slurm.partitions.<name>] cpus`, `memory`, `max_time` | what one node of a partition offers: the limits the console's resource panel shows | none |
+| `[commands."<name>"] executor`, `partition`, `cpus`, `memory`, `time` | where one command runs and what it asks for | the above, 1 CPU, `4G`, `02:00:00` |
+| `[commands."<name>"] args` | options added to that command's line | none |
+
+`<name>` is the command as the [CLI reference](cli.md) names it, without
+`almasim`: `"image image-from-ms"`, `simulation`, `metadata`.
+
+Two profiles ship as examples in
+[`examples/site-profiles`](https://github.com/astromadiv/ALMASim/tree/main/examples/site-profiles):
+`zwicky.toml`, a Slurm cluster's (the shared install's template), and
+`laptop.toml`, a machine without Slurm, where every command runs with the
+server executor:
+
+```bash
+ALMASIM_SITE_PROFILE=examples/site-profiles/laptop.toml almasim serve
+```
+
+### Checking a profile
+
+`almasim doctor` reads the profile and checks, in this order:
+
+| Check | Passes when | Failing |
+| --- | --- | --- |
+| `profile` | always: it names the files read | |
+| `runs root` | it can be made and written in; says whether it is group-shared (setgid) | fails |
+| `roots` | every root is a folder | fails |
+| `python` | the job Python is executable and imports almasim | fails |
+| `casatools` | it imports in the job Python | warns |
+| `casacore` | python-casacore imports (the `ms-casacore` extra) | warns |
+| `dashboard` | bokeh imports (the `dashboard` extra) | warns |
+| `wsclean` | the profile's WSClean, or the one on the PATH, answers `--version` | warns |
+| `casa data` | `[tools] casa_data` is set and is a folder | warns |
+| `slurm` | `sbatch`, `squeue`, `sacct` and `scancel` are on the PATH; it lists the partitions | fails |
+| `partitions` | every partition the profile names exists on the cluster | fails |
+
+It exits 1 when a check that fails (not one that warns) does not pass.
+`almasim doctor --slurm` runs the same checks on a compute node, through
+`srun` with 2 CPUs, 4 GB and 10 minutes on the profile's partition.
+`--site-profile` and `--profile` check other files than the environment's.
+
+## The console server
+
+`almasim serve` takes:
+
+| Option or variable | Meaning |
+| --- | --- |
+| `--port <n>` | listen on `127.0.0.1:<n>` instead of the private socket `~/.almasim/serve.sock` |
+| `--base-path <prefix>`, `ALMASIM_BASE_PATH` | serve under a URL prefix, for a reverse proxy that passes it on (Open OnDemand's `/node/<host>/<port>`) |
+| `--managed` | started and stopped by a portal: needs `--port`, keeps no record in `~/.almasim`, so `--status` and `--stop` do not see it, and a user can run several |
+| `--status`, `--stop` | show the running console's link; stop it |
+| `ALMASIM_TOKEN` | the access token, at least 16 characters, instead of a new random one (a console in a container) |
+| `ALMASIM_SERVE_HOST` | the address `--port` listens on instead of `127.0.0.1` (a container) |
+| `ALMASIM_WEB_DIR` | a built web app to serve instead of the packaged one |
+
+Without `--managed` a user runs one console: a second `almasim serve` prints
+the running one's link and exits 1.
+
+Every request needs the token. The printed link carries it once and trades
+it for a cookie; a program sends it as `Authorization: Bearer <token>`.
+
+### The API
+
+The pages use the console's own API, under `/api/v2`, with its OpenAPI
+description at `/api/docs`.
+
+| Routes | What they do |
+| --- | --- |
+| `commands`, `commands/validate` | every command with its options, as the forms show them; a command line checked by the CLI's own parser |
+| `jobs` | submit, list, show, cancel, resubmit and delete runs; a run's log by pages, its Slurm accounting, and the relay to its Dask dashboard (`jobs/<id>/dashboard/`) |
+| `files` | the roots, a folder's listing and free space, a new folder, text, CSV and JSON files by pages, a FITS header and one plane of an image or cube, a download |
+| `cluster` | the partitions, how busy they are and your own queue |
+| `simulation/estimate`, `simulation/cubes` | a simulation's cube size and disk space; the sky-model cubes under a path |
+| `noise-models` | the released noise models, ALMASim's and the team's |
+| `profile` | the site and user profiles and what they add up to; `PUT profile/user` replaces the user's |
+| `events` | a stream of run changes, which keeps the pages live |
+| `health` | whether the console answers |
+
 ## A shared runs folder
 
 A team sees each other's runs when the site profile names one runs root
@@ -323,8 +574,8 @@ can break it; `--force` updates anyway). Then it submits one Slurm job that
 clones the ref, builds the web app, runs that ref's `install_shared.sh` with
 the recorded template, and ends with `almasim doctor`; it waits for the job
 and prints the end of its log (`<prefix>/updates/<time>/update.log`). The job
-uses the `git`, `npm` and `uv` on your PATH. An install made before
-`install.env` existed needs `--repo` and `--template` once.
+uses the `git`, `npm` and `uv` on your PATH. An install without an
+`install.env` needs `--repo` and `--template` once; the update records them.
 
 The environment is reinstalled in place and `site.toml` rewritten from the
 template, so change the template (`examples/site-profiles/zwicky.toml`), not

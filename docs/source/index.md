@@ -9,6 +9,7 @@
 ```{toctree}
 :maxdepth: 2
 
+overview
 quickstart
 cli
 console

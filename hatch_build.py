@@ -1,4 +1,9 @@
-"""Put the built web app into the distributions (web console plan, S2.6).
+"""Put the built web app and the documentation pages into the distributions.
+
+The wheel carries the pages of ``docs/`` with ``README.md`` and
+``CHANGELOG.md`` as ``almasim/doc_pages``, where ``almasim.pages`` (and through it
+the MCP server's ``list_docs`` and ``read_doc``) finds them; the sdist has
+them where they are.
 
 ``npm run build`` in ``frontend/`` writes the app to ``frontend/build``. The
 sdist carries that folder as it is, and the wheel carries it as
@@ -20,6 +25,7 @@ from hatchling.builders.hooks.plugin.interface import BuildHookInterface
 BUILD = Path("frontend") / "build"
 PAGE = "200.html"  # adapter-static's fallback page: the app is built
 REQUIRE_ENV = "ALMASIM_REQUIRE_WEB"
+PAGES = "almasim/doc_pages"  # as almasim.pages.PACKAGED
 
 
 class WebAppHook(BuildHookInterface):
@@ -27,7 +33,14 @@ class WebAppHook(BuildHookInterface):
 
     def initialize(self, version: str, build_data: dict[str, Any]) -> None:
         if self.target_name == "wheel" and version == "editable":
-            return  # a source checkout serves frontend/build directly
+            return  # a source checkout serves frontend/build and reads docs/ directly
+        if self.target_name == "wheel":
+            root = Path(self.root)
+            # docs/README.md is the folder's index: the repository's README has the name.
+            docs = [page for page in sorted(root.glob("docs/*.md")) if page.name != "README.md"]
+            for page in [root / "README.md", root / "CHANGELOG.md", *docs]:
+                if page.is_file():
+                    build_data["force_include"][str(page)] = f"{PAGES}/{page.name}"
         build = Path(self.root) / BUILD
         if not (build / PAGE).is_file():
             if os.environ.get(REQUIRE_ENV) == "1":

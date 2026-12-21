@@ -188,7 +188,7 @@ $ almasim simulation [OPTIONS]
 * `--n-pix <int range>`: Spatial cube size (default 128; an --input cube sets its own).  [x>=1]
 * `--n-channels <int range>`: Channel count (default 32; an --input cube sets its own).  [x>=1]
 * `--n-lines <int range>`: Number of spectral lines to inject. Omit to use metadata default.  [x>=1]
-* `--seed <int>`: Base random seed for reproducible simulations. When running multiple simulations, each run uses seed + run_index.
+* `--seed <int>`: Base random seed for reproducible simulations. A run uses seed + row index x simulations per row + its repeat, so each row and repeat has its own.
 * `--simulations-per-row <int range>`: How many simulations to run for each selected metadata row.  [default: 1; x>=1]
 * `--imaging-algorithm <legacy>`: Channel imaging algorithm.  [default: legacy]
 * `--robust <float>`: Robust weighting parameter for imaging.  [default: 0.0]
