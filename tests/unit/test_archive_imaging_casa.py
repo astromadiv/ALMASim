@@ -190,7 +190,9 @@ def test_subtract_uv_continuum_takes_the_line_channels_it_is_given(fake_casacore
 
 
 @pytest.mark.unit
-def test_subtract_uv_continuum_fits_over_the_pipelines_continuum_channels(fake_casacore, monkeypatch):
+def test_subtract_uv_continuum_fits_over_the_pipelines_continuum_channels(
+    fake_casacore, monkeypatch
+):
     data = _visibilities()  # a line in channels 30-35
     fake_casacore["x.ms"] = ms = _ms(data)
     pipeline = np.zeros(64, bool)
