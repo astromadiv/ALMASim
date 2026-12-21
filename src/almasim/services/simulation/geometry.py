@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import astropy.units as U
@@ -83,6 +83,10 @@ class CubeGeometry:
 # How many fields of view a cube spans (``image_size(1.5 * fov, cell)``): the
 # interferometer's grid is twice that, 3 fields of view over 2 n_pix pixels.
 INPUT_FIELDS_OF_VIEW = 1.5
+# An input cube whose channel width is the window's within this share has the
+# window's channels: an image's axis is the window's in the frame of the image
+# (LSRK), wider or narrower by the observatory's velocity over c, 1e-4 at most.
+SAME_CHANNELS_RTOL = 1e-3
 
 
 def resolve_cube_geometry(params: SimulationParams, *, strict: bool = True) -> CubeGeometry:
@@ -94,7 +98,9 @@ def resolve_cube_geometry(params: SimulationParams, *, strict: bool = True) -> C
 
     An input cube (an external FITS model) sets all of that itself, from its
     header: its size, its pixel, and its frequency axis (centre, channel width,
-    channels); ``n_pix`` and ``n_channels`` are then ignored. A 2D input image
+    channels); ``n_pix`` and ``n_channels`` are then ignored. Its channels are
+    the window's when their width is, within ``SAME_CHANNELS_RTOL``, and then
+    keep the window's averaging and noise bandwidth. A 2D input image
     sets the size and pixel, the metadata the channels. With ``strict=False``
     (the estimate) an unreadable input falls back to the computed geometry.
     """
@@ -113,7 +119,17 @@ def resolve_cube_geometry(params: SimulationParams, *, strict: bool = True) -> C
         central_freq = (centre_hz * U.Hz).to(central_freq.unit)
         delta_freq = (width_hz * U.Hz).to(delta_freq.unit)
         band_range = (cube_channels * width_hz * U.Hz).to(band_range.unit)
-        if not np.isclose(width_hz, channels.width_hz, rtol=1e-6):
+        if np.isclose(width_hz, channels.width_hz, rtol=SAME_CHANNELS_RTOL):
+            # The window's channels in another frame (an image's LSRK axis):
+            # their averaging and, in proportion, their noise bandwidth.
+            scale = width_hz / channels.width_hz
+            noise = channels.noise_bandwidth_hz
+            channels = replace(
+                channels,
+                width_hz=width_hz,
+                noise_bandwidth_hz=None if noise is None else noise * scale,
+            )
+        else:
             # Not the window's channels: nothing known of their averaging.
             channels = Channels(width_hz)
     observation_plan = build_single_pointing_observation_plan(params)

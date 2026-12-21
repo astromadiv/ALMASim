@@ -157,7 +157,7 @@ If you do not override them, ALMASim derives:
 - `n_pix`: a power of two covering 1.5 times the field of view
 - the effective SNR from the metadata sensitivities (`Line_sens_10kms_mJybeam` over `Cont_sens_mJybeam`, clipped to 1–100; 5 with only a continuum sensitivity, 1.3 with neither)
 
-A given `n_pix` is rounded to a power of two and sets the cell size as the field of view over `n_pix`; a given `n_channels` sets the bandwidth. The command line passes them (`--n-pix`, default 128; `--n-channels`, default 32), except with an `--input` cube, which sets its own grid: both stay unset, and giving either is a usage error. From Python, leave them `None` to derive them.
+A given `n_pix` is rounded to a power of two and sets the cell size as the field of view over `n_pix`; a given `n_channels` sets the bandwidth. The command line passes them (`--n-pix`, default 128; `--n-channels`, default 32), except with an `--input` cube, which sets its own grid: both stay unset, and giving either is a usage error. An input cube whose channel width is the window's to within 0.1% (a real image's axis, the window's channels in LSRK) has the window's channels: their averaging, and the noise bandwidth of the radiometer equation, wider than the channel as ALMA's smoothing makes it. A cube of any other width has channels of its own, whose noise bandwidth is their width. From Python, leave them `None` to derive them.
 
 ## Source Spectrum
 

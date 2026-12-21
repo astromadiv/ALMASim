@@ -117,3 +117,41 @@ def test_an_input_cube_sets_its_own_grid(tmp_path):
     assert geometry.band_range.to_value(U.Hz) == pytest.approx(6 * 5e6)
     estimate = estimate_simulation_footprint(params)
     assert estimate["cube_shape"] == [6, 48, 48]
+
+
+def _cube(path, width_hz, channels=6):
+    import numpy as np
+    from astropy.io import fits
+
+    header = fits.Header()
+    header.update(
+        CTYPE1="RA---SIN", CDELT1=-0.3 / 3600, CTYPE2="DEC--SIN", CDELT2=0.3 / 3600,
+        CTYPE3="FREQ", CRPIX3=1.0, CRVAL3=230e9, CDELT3=width_hz, CTYPE4="STOKES",
+    )  # fmt: skip
+    fits.PrimaryHDU(np.zeros((1, channels, 8, 8), dtype=np.float32), header=header).writeto(path)
+    return path
+
+
+def test_an_input_cube_in_lsrk_keeps_the_windows_noise_bandwidth(tmp_path):
+    """An image's channels are the window's, 1e-4 wider or narrower in LSRK."""
+    window = resolve_cube_geometry(_params(tmp_path))
+    ratio = window.noise_bandwidth_hz / window.channel_width_hz
+    assert ratio > 1.2, "the window's noise bandwidth is wider than its channels"
+
+    def geometry(width_hz, name):
+        return resolve_cube_geometry(
+            _params(
+                tmp_path,
+                source_type="external-fits-cube",
+                external_skymodel_path=_cube(tmp_path / name, width_hz),
+            )
+        )
+
+    lsrk = geometry(window.channel_width_hz * (1 + 1.07e-4), "lsrk.fits")
+    assert lsrk.channel_width_hz == pytest.approx(window.channel_width_hz * (1 + 1.07e-4))
+    assert lsrk.noise_bandwidth_hz / lsrk.channel_width_hz == pytest.approx(ratio)
+    assert lsrk.channel_averaging == window.channel_averaging
+
+    other = geometry(window.channel_width_hz * 1.5, "other.fits")
+    assert other.noise_bandwidth_hz == pytest.approx(other.channel_width_hz)
+    assert other.channel_averaging == 1

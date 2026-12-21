@@ -27,8 +27,14 @@ gh pr list --state merged --search "merged:2026-10-01..2026-12-31" --limit 600
   over the ALMA pipeline's `cont.dat` ranges alone; a round trip's sky model
   counts the continuum once; the continuum of the windows together is named
   after the windows it was made of (#636).
+- A simulation of a real image's clean model (`--input`, the round trip) has
+  the window's noise bandwidth: its noise was 1.63 times too high, the
+  image's LSRK channels being taken for channels of another width.
 - A cube's line mask keeps only the islands that hold a line, so the second
   clean pass leaves the noise peaks of a wide window alone (#642).
+- A round trip's sky model holds what the cube's clean left of the line, so
+  the simulated cube shows the line flux the real one does
+  (`--sky-residual`).
 - With `--pipeline-line-free` the line-free channels are the ALMA pipeline's
   `cont.dat` continuum ranges alone, the archive's own continuum bandwidth
   (ALMASim's search had also removed a quarter of them in X3734_X6a, a noise
