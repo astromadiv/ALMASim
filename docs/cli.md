@@ -595,6 +595,7 @@ $ almasim image round-trip [OPTIONS] {real} {output}
 * `--task-memory-gb <float>`: Memory of each window's imaging (as image-from-ms's).  [default: 48.0]
 * `--task-timeout <float range>`: Seconds a window's WSClean may run before it is stopped and the window fails (as image-from-ms's). A cube of a few thousand channels on 16 cores can take more than a day.  [default: 86400.0; x>=1.0]
 * `--simulation-timeout <float range>`: Seconds a window's simulation may run before it is stopped and started once more; a second overrun fails the window.  [default: 21600.0; x>=1.0]
+* `--sky-residual / --no-sky-residual`: The sky model also holds what the real cube's clean left of the line: its residual inside the line mask, over the restoring beam's area, in the channels where that residual stands out. The sky then holds the line flux the restored cube shows, not only what the clean reached.  [default: sky-residual]
 * `--casa-data-root <path>`: CASA runtime data (as simulation's).
 * `--wsclean-bin <path>`: The WSClean binary (as image-from-ms's).
 * `--name-products / --keep-wsclean-names`: Name the real and simulated products after the delivered images (<stem>.cube.I.contsub.fits; a simulated one's carries .sim) and flatten their folders (REAL/member.<uid>/ moves up into REAL); names.json in each folder maps the names back.  [default: name-products]

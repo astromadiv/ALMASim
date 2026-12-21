@@ -6,7 +6,8 @@ lines) and the continuum image's clean model. :func:`run_member` takes each of
 those windows through three steps:
 
 1. *The sky model* (:func:`write_sky_model`): the two clean models summed, the
-   continuum in every channel, in Jy/pixel. It is the sky as the antennas saw
+   continuum in every channel, in Jy/pixel, with what the cube's clean left of
+   the line (:func:`add_residual`). It is the sky as the antennas saw
    it, under the primary beam.
 2. *The simulation*: ``almasim simulation --visibilities-only --apparent-input``
    observes that cube with the member's metadata row and a noise model, and
@@ -25,6 +26,7 @@ it replicates and flattens the folders.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import shutil
@@ -36,6 +38,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -44,6 +47,13 @@ from almasim.services.imaging.member_plan import member_task_name
 
 CUBE_MODEL = "wsclean-cube-model.fits"
 CONTINUUM_MODEL = "wsclean-model.fits"
+CUBE_RESIDUAL = "wsclean-cube-residual.fits"
+LINE_MASK = "wsclean-cube-linemask.fits"
+RESIDUAL_SIGMA = 5.0
+"""A channel takes the residual when its flux inside the line mask is above this
+many times the noise of that spectrum."""
+RESIDUAL_GROW = 2
+"""Channels each side of such a channel that take it too: the line's wings."""
 NAMES_FILE = "names.json"
 """In a folder whose products are renamed: the WSClean name each file had."""
 
@@ -84,6 +94,8 @@ class RoundTripOptions:
     task_memory_gb: float = 48.0
     task_timeout: float = 86400.0
     simulation_timeout: float = 6 * 3600.0
+    sky_residual: bool = True
+    """The sky model also holds what the cube's clean left of the line."""
     casa_data_root: Path | None = None
     wsclean_bin: Path | None = None
     executable: Sequence[str] = field(default_factory=lambda: (sys.executable, "-m", "almasim.cli"))
@@ -110,9 +122,83 @@ def task_product(task: Path, wsclean_name: str) -> Path:
     raise FileNotFoundError(f"{task}: no {wsclean_name}")
 
 
-def write_sky_model(task: Path, out: Path) -> str:
+def _beam_pixels(header: Any) -> float:
+    """The restoring beam's area in pixels: Jy/beam over it is Jy/pixel."""
+    cell = abs(float(header["CDELT1"])) * abs(float(header["CDELT2"]))
+    return math.pi * float(header["BMAJ"]) * float(header["BMIN"]) / (4 * math.log(2)) / cell
+
+
+def _optional_product(task: Path, wsclean_name: str) -> Path | None:
+    try:
+        return task_product(task, wsclean_name)
+    except FileNotFoundError:
+        return None
+
+
+def add_residual(task: Path, lines: np.ndarray) -> tuple[float, int]:
+    """Add to ``lines`` (the cube's clean model, Jy/pixel) what the cube's clean
+    left of the line: the residual cube inside the line mask, over the restoring
+    beam's area, in the channels where the line is. Returns the flux added,
+    summed over the channels, and the number of channels it went into.
+
+    A clean stops at its threshold, so the model holds less than the restored
+    cube shows: the cube is the model convolved with the restoring beam plus the
+    residual, and the flux it shows in an aperture is the model's plus the
+    residual's over the beam area. With this term the sky holds that flux too.
+
+    The line's channels are those whose residual, summed inside the mask, is
+    above ``RESIDUAL_SIGMA`` times the robust noise of that spectrum (about its
+    median), with ``RESIDUAL_GROW`` channels each side. The other channels'
+    residual in the mask is noise, which the noise model gives the simulation,
+    and stays out. A task without a line mask or a residual cube adds nothing.
+    """
+    from astropy.io import fits
+
+    mask_path = _optional_product(task, LINE_MASK)
+    residual_path = _optional_product(task, CUBE_RESIDUAL)
+    if mask_path is None or residual_path is None:
+        return 0.0, 0
+    mask = np.squeeze(fits.getdata(mask_path)) > 0
+    if mask.shape != lines.shape[-2:]:
+        raise ValueError(f"{task}: line mask {mask.shape} and cube {lines.shape} grids differ")
+    if not mask.any():
+        return 0.0, 0
+    # The mask's bounding box: a channel is read there only, not as a whole plane.
+    rows, columns = np.flatnonzero(mask.any(axis=1)), np.flatnonzero(mask.any(axis=0))
+    box = (slice(rows[0], rows[-1] + 1), slice(columns[0], columns[-1] + 1))
+    inside = mask[box]
+    with fits.open(residual_path, memmap=True) as residual:
+        data = residual[0].data
+        if data.shape != lines.shape:
+            raise ValueError(f"{task}: residual {data.shape} and cube {lines.shape} differ")
+        area = np.float32(_beam_pixels(residual[0].header))
+
+        def left(channel: int) -> np.ndarray:
+            plane = np.nan_to_num(np.asarray(data[0, channel][box], dtype=np.float32))
+            return np.where(inside, plane / area, np.float32(0.0))
+
+        spectrum = np.array([left(c).sum(dtype=np.float64) for c in range(data.shape[1])])
+        spectrum -= np.median(spectrum)
+        noise = 1.4826 * float(np.median(np.abs(spectrum)))
+        if noise <= 0:
+            return 0.0, 0
+        line = np.convolve(
+            spectrum > RESIDUAL_SIGMA * noise, np.ones(2 * RESIDUAL_GROW + 1), "same"
+        )
+        added = 0.0
+        channels = np.flatnonzero(line > 0)
+        for channel in channels:
+            term = left(int(channel))
+            lines[0, channel][box] += term
+            added += float(term.sum(dtype=np.float64))
+    return added, len(channels)
+
+
+def write_sky_model(task: Path, out: Path, *, residual: bool = True) -> str:
     """Write a window's sky model, its cube's clean model plus its continuum
     image's in every channel, in Jy/pixel; returns a line saying what it holds.
+    With ``residual`` the lines also take what the cube's clean left of them
+    (:func:`add_residual`).
 
     Where the real cube keeps the continuum (:func:`real_line_channels` is
     None) both models were made from the same visibilities: the cube's holds
@@ -126,6 +212,7 @@ def write_sky_model(task: Path, out: Path) -> str:
     with fits.open(task_product(task, CUBE_MODEL)) as cube:
         header = cube[0].header.copy()
         lines = np.nan_to_num(cube[0].data.astype(np.float32))
+    left, left_channels = add_residual(task, lines) if residual else (0.0, 0)
     continuum = np.nan_to_num(fits.getdata(task_product(task, CONTINUUM_MODEL)).astype(np.float32))
     if continuum.shape[-2:] != lines.shape[-2:]:
         raise ValueError(f"{task}: continuum {continuum.shape} and cube {lines.shape} grids differ")
@@ -135,12 +222,18 @@ def write_sky_model(task: Path, out: Path) -> str:
     sky = lines + continuum.reshape(1, 1, *continuum.shape[-2:])
     header["BUNIT"] = "JY/PIXEL"
     header["HISTORY"] = "ALMASim round trip: wsclean-cube-model (lines) + wsclean-model (continuum)"
+    if left_channels:
+        header["HISTORY"] = "ALMASim round trip: + wsclean-cube-residual in the line mask / beam"
     if kept:
         header["HISTORY"] = "ALMASim round trip: the cube model less its mean over the channels"
     out.parent.mkdir(parents=True, exist_ok=True)
     fits.writeto(out, sky, header, overwrite=True)
+    took = f" ({left:.4g} Jy of them the residual of {left_channels} channels)" * bool(
+        left_channels
+    )
     return (
         f"{out.name}: {sky.shape}; lines {float(lines.sum()):.4g} Jy summed over channels"
+        f"{took}"
         f"{' (less their mean, the cube keeps the continuum)' if kept else ''}, "
         f"continuum {float(continuum.sum()):.4g} Jy per channel"
     )
@@ -380,7 +473,8 @@ def _simulate(
     """The window's sky model and simulated MS in ``folder``; what went wrong, if anything."""
     row = _metadata_row(o.metadata, o.member)
     with log.open("a") as out:
-        out.write(write_sky_model(window.task, folder / f"{window.stem}.skymodel.fits") + "\n")
+        sky = folder / f"{window.stem}.skymodel.fits"
+        out.write(write_sky_model(window.task, sky, residual=o.sky_residual) + "\n")
     code = _TIMED_OUT
     for _attempt in (1, 2):
         code = run(simulation_command(window, folder, row, o), log, o.simulation_timeout)

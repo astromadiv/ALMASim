@@ -680,6 +680,15 @@ the one that was imaged is the window. For each one, in `OUTPUT/SPW-<n>_<field>/
 1. *The sky model*, `<stem>.skymodel.fits`: the cube's clean model, which holds
    the lines, plus the continuum image's clean model in every channel, in
    Jy/pixel. It is the sky as the antennas saw it, under the primary beam.
+   A clean stops at its threshold, so the cube's model holds less line flux
+   than the restored cube shows; the rest is in the residual. The sky model
+   takes it too (`--sky-residual`, the default): the cube's residual inside
+   its line mask, divided by the restoring beam's area in pixels, in the
+   channels where that residual, summed inside the mask, is above 5 times the
+   robust noise of its spectrum, and two channels each side. The other
+   channels' residual is noise, which the noise model gives, and stays out. A
+   window without a line mask takes none. The window's log gives the flux
+   and the channels added.
    Where the real cube keeps the continuum, both models come from the same
    visibilities, and the cube's gives only its departure from its own mean
    over the channels: each pixel's mean over the channels is then the

@@ -29,6 +29,9 @@ gh pr list --state merged --search "merged:2026-10-01..2026-12-31" --limit 600
   after the windows it was made of (#636).
 - A cube's line mask keeps only the islands that hold a line, so the second
   clean pass leaves the noise peaks of a wide window alone (#642).
+- A round trip's sky model holds what the cube's clean left of the line, so
+  the simulated cube shows the line flux the real one does
+  (`--sky-residual`).
 
 **Documentation and the archive stages**
 

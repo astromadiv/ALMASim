@@ -677,3 +677,44 @@ def test_a_step_leaves_no_process_behind(tmp_path, timeout):
     while _alive(worker) and time.monotonic() < deadline:
         time.sleep(0.05)
     assert not _alive(worker)
+
+
+def test_the_sky_model_holds_what_the_cubes_clean_left_of_the_line(tmp_path):
+    """The residual in the line mask, over the beam, in the line's channels only."""
+    task = _task(tmp_path / "real", nested=False)
+    cube = np.zeros((1, 40, 4, 4), dtype=np.float32)
+    cube[0, 20, 2, 2] = 2.0
+    fits.writeto(task / trip.CUBE_MODEL, cube, overwrite=True)
+    rng = np.random.default_rng(1)
+    left = rng.normal(0.0, 0.01, cube.shape).astype(np.float32)
+    left[0, 20] += 4.0  # the line: far above the noise of the mask's spectrum
+    left[0, 5, 3, 3] = np.nan
+    header = fits.Header()
+    # A beam of two pixels' area: 4 Jy/beam is 2 Jy/pixel.
+    side = float(np.sqrt(2 * 4 * np.log(2) / np.pi))
+    header.update(BMAJ=side, BMIN=side, CDELT1=-1.0, CDELT2=1.0)
+    fits.writeto(task / trip.CUBE_RESIDUAL, left, header)
+    mask = np.zeros((4, 4), dtype=np.float32)
+    mask[2, 1:3] = 1
+    fits.writeto(task / trip.LINE_MASK, mask)
+
+    plain = trip.write_sky_model(task, tmp_path / "plain.fits", residual=False)
+    said = trip.write_sky_model(task, tmp_path / "sky.fits")
+
+    added = fits.getdata(tmp_path / "sky.fits") - fits.getdata(tmp_path / "plain.fits")
+    # The line's channel and two each side, inside the mask; nothing elsewhere.
+    assert added[0, 20, 2, 1] == pytest.approx(2.0, abs=0.02)
+    assert added[0, 20, 2, 2] == pytest.approx(2.0, abs=0.02)
+    assert not added[0, :18].any() and not added[0, 23:].any()
+    assert not added[0, :, mask == 0].any()
+    assert "the residual of 5 channels" in said and "residual" not in plain
+    assert "residual in the line mask" in str(fits.getheader(tmp_path / "sky.fits")["HISTORY"])
+
+
+def test_a_window_without_a_line_mask_takes_no_residual(tmp_path):
+    task = _task(tmp_path / "real", nested=False)
+
+    said = trip.write_sky_model(task, tmp_path / "sky.fits")
+
+    assert "residual" not in said
+    assert "residual" not in str(fits.getheader(tmp_path / "sky.fits")["HISTORY"])

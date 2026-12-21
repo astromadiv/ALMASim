@@ -894,6 +894,16 @@ def round_trip(
             "once more; a second overrun fails the window."
         ),
     ),
+    sky_residual: bool = typer.Option(
+        True,
+        "--sky-residual/--no-sky-residual",
+        help=(
+            "The sky model also holds what the real cube's clean left of the line: its "
+            "residual inside the line mask, over the restoring beam's area, in the channels "
+            "where that residual stands out. The sky then holds the line flux the restored "
+            "cube shows, not only what the clean reached."
+        ),
+    ),
     casa_data_root: Path | None = typer.Option(
         None, "--casa-data-root", help="CASA runtime data (as simulation's)."
     ),
@@ -954,6 +964,7 @@ def round_trip(
             task_memory_gb=task_memory_gb,
             task_timeout=task_timeout,
             simulation_timeout=simulation_timeout,
+            sky_residual=sky_residual,
             casa_data_root=casa_data_root,
             wsclean_bin=wsclean_bin,
         )
