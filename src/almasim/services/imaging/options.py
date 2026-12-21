@@ -63,6 +63,8 @@ class ImagingOptions:
     # Make that image from each window's continuum fitted over its line-free
     # channels (order ``contsub_order``), so the lines stay out of it.
     aggregate_line_free: bool = True
+    # Make only that image, not each window's own.
+    aggregate_only: bool = False
     selfcal: SelfcalOptions = field(default_factory=SelfcalOptions)
 
     def validate(self) -> None:
@@ -92,6 +94,8 @@ class ImagingOptions:
             raise ValueError("--uv-contsub needs --single-window-ms: it edits the copy")
         if self.aggregate_continuum and not (self.continuum and self.single_window):
             raise ValueError("--aggregate-continuum needs --continuum and --single-window-ms")
+        if self.aggregate_only and not self.aggregate_continuum:
+            raise ValueError("--aggregate-only needs --aggregate-continuum")
         if not self.continuum and self.cube is None:
             raise ValueError("--no-continuum needs --cube: there would be nothing to image")
 

@@ -37,6 +37,35 @@ def _parameters(windows: dict[int, tuple[float, float]], field: int = 4) -> pd.D
     )
 
 
+def test_rows_of_one_group_are_imaged_together_whatever_their_ms(tmp_path):
+    parameters = _parameters({13: (0.60, 17.0), 19: (0.56, 16.5)})
+    # Each window an MS of its own, window 0 in each, as a round trip simulates them.
+    parameters["filename"] = ["/data/spw13.sim_0.ms", "/data/spw19.sim_0.ms"]
+    parameters["spectral_window_id"] = 0
+    parameters["aggregate_group"] = "NGC_1"
+    parameters["line_channels"] = ["0~3;9~12", float("nan")]
+
+    tasks, skipped = build_imaging_tasks(
+        parameters, tmp_path, aggregate_continuum=True, aggregate_only=True, **COMMON
+    )
+
+    (joint,) = tasks
+    assert skipped == 0 and joint.output_dir == tmp_path / "CONT_NGC_1"
+    # No window folder is made here, so WSClean's temporary files go in the task's own.
+    assert joint.command[joint.command.index("-temp-dir") + 1] == str(joint.output_dir)
+    assert [Path(w["ms_path"]).name for w in joint.aggregate] == [
+        "spw13.sim_0.ms",
+        "spw19.sim_0.ms",
+    ]
+    assert [w["line_channels"] for w in joint.aggregate] == ["0~3;9~12", None]
+
+    both, _ = build_imaging_tasks(parameters, tmp_path, aggregate_continuum=True, **COMMON)
+    assert [bool(t.aggregate) for t in both] == [False, False, True]
+    assert [t.line_channels for t in both[:2]] == ["0~3;9~12", None]
+    with pytest.raises(ValueError, match="--aggregate-only needs --aggregate-continuum"):
+        ImagingOptions(aggregate_only=True).validate()
+
+
 def test_output_channels_are_split_in_the_gaps_between_the_windows():
     ghz = 1e9
     edges = [(347 * ghz, 349 * ghz), (335 * ghz, 337 * ghz), (337.5 * ghz, 339.5 * ghz)]
@@ -188,6 +217,7 @@ def stubbed(monkeypatch):
         return {"rows": 10}
 
     def fit(ms_path, **kwargs):
+        state.setdefault("line_channels", []).append(kwargs.get("line_channels"))
         spw = int(Path(ms_path).name.split("spw")[1].split(".")[0])
         if spw in state["skipped"]:
             return {"skipped": "2 of 100 channels are line-free"}
@@ -274,6 +304,16 @@ def test_the_task_images_the_windows_together_and_names_the_products(tmp_path, s
     log = markers.imaging_log_path(out).read_text()
     assert "aggregate continuum of windows 13, 15, 19 (3 output channel(s))" in log
     assert not state["copied"]
+
+
+def test_each_windows_fit_takes_its_own_line_channels_or_the_runs(tmp_path, stubbed):
+    _, state = stubbed
+    windows = _windows(13, 15, 19)
+    windows[1]["line_channels"] = "4~9"
+
+    _run(tmp_path / "CONT", windows, fit_order=1, line_channels="none")
+
+    assert state["line_channels"] == ["none", "4~9", "none"]
 
 
 def test_a_window_without_a_continuum_fit_is_left_out(tmp_path, stubbed):

@@ -379,6 +379,11 @@ for one execution block), with the products' names of a window task
 `.log`. A field with a single window gets none: that window's image is its
 continuum.
 
+Rows of the CSV that share an `aggregate_group` value are imaged together
+whatever MS each is of, in `CONT_<group>` directly under the output folder:
+windows that are one MS each, as a round trip simulates them. With
+`--aggregate-only` the run makes those images alone, not each window's own.
+
 - **The data.** The task builds each window's single-window MS as the
   window's own task does (with `--by-member`, from all the execution
   blocks), and removes them when it ends. With `--selfcal` each window is
@@ -388,7 +393,10 @@ continuum.
   for a window's cube; with `--pipeline-line-free` the pipeline's `cont.dat`
   line channels are left out too), and the image is made from the fitted
   continua, so the windows' lines stay out of it. A window with too few
-  line-free channels for the fit is left out, and the log names it.
+  line-free channels for the fit is left out, and the log names it. A row's
+  `line_channels` column (as `--line-channels`) gives its window's fit its
+  line channels, here and in the window's own task; a row without one takes
+  the run's.
   `--aggregate-all-channels` images every channel of every window instead,
   lines included, as a window's own continuum image without `--uv-contsub`
   is.
@@ -568,6 +576,17 @@ the one that was imaged is the window. For each one, in `OUTPUT/SPW-<n>_<field>/
    whose channels the sky model and so the simulated MS have, and the delivered
    image's `RESTFRQ`.
 
+When the windows are done, each field's simulated windows are imaged together
+where `REAL` has a `CONT_<field>` image of two or more windows: in
+`OUTPUT/CONT_<field>/`, `image-from-ms --aggregate-continuum --aggregate-only`
+on the simulated MSs of the windows the real image was made of (its task log's
+"aggregate continuum of windows"). Each window's continuum is fitted without
+the line channels its real fit left out: its own task's, which the simulated
+cube was made with, or the real aggregate's for a window whose cube keeps the
+continuum. The image takes the spectral frame (`SPECSYS`) of the real one.
+The log is `OUTPUT/CONT_<field>.log`; a `CONT_<field>` folder that exists is
+left as it is.
+
 `--parallel` windows run at a time (default 4), each step in a process of its
 own on `--cores` cores (default 16): a job needs `--parallel` × `--cores` cores,
 and the memory of `--parallel` simulations. A window's WSClean is stopped,
@@ -596,6 +615,7 @@ The products are then named after the delivered images
 | The continuum of a field's windows together | `<member>.<field>_sci.spw<list>.cont.I.fits` |
 | A window's cube that keeps its continuum | `<stem>.cube.I.fits` |
 | A simulated window's products | the same with `.sim` after `.I`: `<stem>.cube.I.sim.contsub.fits` |
+| The continuum of the simulated windows together | `<member>.<field>_sci.spw<list>.cont.I.sim.fits` |
 
 The `<list>` of a continuum of the windows together names the windows the image
 was made of: a window left out of it (too few line-free channels) is not in
