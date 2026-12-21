@@ -233,8 +233,9 @@ next to the images ALMASim makes:
 **fetch-headers** finds, for each row `compute-parameters` would write, the
 member's `mfs` and `cube` science images of that window (`--kinds`). With
 `--kinds mfs,cube,cont` it also saves the header of the image of the field's
-windows together (`...spw25_27_29_31.cont...`), whose beam an aggregate
-continuum is restored with (`--header-beam`, the default). It
+windows together (`...spw25_27_29_31.cont...`): an aggregate continuum is
+cleaned to its limits and restored with its beam (`--header-beam`, the
+default). It
 needs the delivery tree's `ous_index.csv`, which names each MS's member
 (`--ous-index`, or the one at `--delivery-root`, or the nearest above the
 MSs). The images are those in the member's `product/` folder (`--source
@@ -301,6 +302,7 @@ MS-derived size and cell the check compares with.
 | `continuum_threshold_jy` | the `mfs` image's `threshold` | `-abs-threshold` of the continuum image |
 | `image_bmaj_arcsec`, `image_bmin_arcsec`, `image_bpa_deg` | `BMAJ`, `BMIN`, `BPA` | `-beam-shape`, with `--header-beam` |
 | `continuum_bmaj_arcsec`, `continuum_bmin_arcsec`, `continuum_bpa_deg` | the `mfs` image's `BMAJ`, `BMIN`, `BPA` | `-beam-shape` of the continuum image, with `--header-beam` |
+| `aggregate_niter`, `aggregate_threshold_jy` | the `cont` image's `niter` and `threshold` | `-niter` and `-abs-threshold` of the aggregate continuum image |
 | `aggregate_bmaj_arcsec`, `aggregate_bmin_arcsec`, `aggregate_bpa_deg` | the `cont` image's `BMAJ`, `BMIN`, `BPA` | `-beam-shape` of the aggregate continuum image, with `--header-beam` |
 | `phasecenter_ra_deg`, `phasecenter_dec_deg` | tclean's `phasecenter` (the `CRVAL` cards without one) | `-shift` |
 | `ms_phasecenter_ra_deg`, `ms_phasecenter_dec_deg` | the field's `PHASE_DIR` in the MS | `-shift` |
@@ -430,10 +432,11 @@ lists every option.
   log's "lines in channels" lists, a second MS of a window (a simulation of
   it) gets the fit the first one had.
 - `--pipeline-line-free` (off by default; it needs `--uv-contsub`,
-  `--selfcal` or `--aggregate-continuum`) also leaves out of the line-free
-  channels of `--uv-contsub` and `--selfcal` the channels the ALMA pipeline
-  calls line: a channel is line-free only when both ALMASim and the
-  pipeline's `cont.dat` call it continuum. The `cont.dat` comes from the
+  `--selfcal` or `--aggregate-continuum`) takes as the line-free channels
+  of `--uv-contsub` and `--selfcal` the usable channels the ALMA pipeline's
+  `cont.dat` calls continuum, whatever ALMASim's own search finds: they are
+  the channels the archive's continuum image and continuum subtraction use,
+  so the continuum has the archive's bandwidth and noise. The `cont.dat` comes from the
   member folder's `calibration/*auxproducts.tgz`, read without extracting
   it; the member is the execution block's in the `ous_index.csv`
   (`--ous-index`, by default the one nearest above the MS). Its spectral
@@ -444,12 +447,9 @@ lists every option.
   frequencies are converted to `cont.dat`'s frame (LSRK) at the field's
   direction and the median time of its rows. A window marked `ALL` is all
   continuum and one marked `NONE` all line. The task log says how many line
-  channels `cont.dat` adds, and its "lines in channels" lists both sets
-  together. A window that leaves too few line-free channels that way (under
-  a fifth of its usable ones) and enough with `cont.dat`'s line channels
-  alone is fitted over `cont.dat`'s continuum ranges, the ones the
-  pipeline's own subtraction used, and the task log says so ("gives the
-  line channels alone"). When `cont.dat` cannot be used (no index, member, tarball,
+  channels `cont.dat` gives, and its "lines in channels" lists them. A
+  window they leave with too few line-free channels (under a fifth of its
+  usable ones) keeps its continuum. When `cont.dat` cannot be used (no index, member, tarball,
   `cont.dat` or matching window) the log says why and the task goes on with
   ALMASim's own line channels.
 - `--selfcal` self-calibrates each window with CASA `gaincal` before imaging
@@ -509,8 +509,8 @@ windows that are one MS each, as a round trip simulates them. With
   self-calibrated on its own continuum first. Each window's continuum is
   then fitted to its visibilities over its line-free channels (a polynomial
   of order `--contsub-order` per visibility, the fit `--uv-contsub` makes
-  for a window's cube; with `--pipeline-line-free` the pipeline's `cont.dat`
-  line channels are left out too), and the image is made from the fitted
+  for a window's cube; with `--pipeline-line-free` over the channels the
+  pipeline's `cont.dat` calls continuum), and the image is made from the fitted
   continua, so the windows' lines stay out of it. A window with too few
   line-free channels for the fit is left out, and the log names it. A row's
   `line_channels` column (as `--line-channels`) gives its window's fit its
@@ -529,6 +529,10 @@ windows that are one MS each, as a round trip simulates them. With
   the channels together is kept; the per-channel ones are removed.
 - **The grid.** The finest cell of the windows', and as many pixels as the
   widest of their images needs on it.
+- **The clean limits.** The threshold and iteration limit of the delivered
+  image of the windows together, which is deeper than any one window's; the
+  first window's own where the member has no such image, or its header was
+  not fetched.
 - **The beam.** The Gaussian WSClean fits to the joint PSF, or with
   `--header-beam` the beam of the delivered image of the windows together
   (`image fetch-headers --kinds mfs,cube,cont`).

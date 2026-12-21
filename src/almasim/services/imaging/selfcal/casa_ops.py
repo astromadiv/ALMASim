@@ -50,9 +50,9 @@ def selfcal_prepare(
     (``refant``); a row unflagged as a whole can still have every such sample
     flagged.
 
-    With ``pipeline_ms`` the line channels of the ALMA pipeline's ``cont.dat``
-    are left out too, as ``subtract_uv_continuum`` leaves them out, and the
-    result carries its ``cont_dat`` and ``cont_dat_line_channels``."""
+    With ``pipeline_ms`` the line-free channels are the ones the ALMA
+    pipeline's ``cont.dat`` calls continuum, as in ``subtract_uv_continuum``,
+    and the result carries its ``cont_dat`` and ``cont_dat_line_channels``."""
     import numpy as np
     from casacore.tables import table
 
@@ -72,8 +72,8 @@ def selfcal_prepare(
         spectrum, usable = measured
         line_free = line_free_channels(spectrum, usable)
         if pipeline_ms is not None:
-            line_free, pipeline = cont_dat.without_pipeline_lines(
-                line_free, pipeline_line, pipeline_note
+            line_free, pipeline = cont_dat.pipeline_continuum(
+                line_free, usable, pipeline_line, pipeline_note
             )
         if not line_free.any():
             line_free = usable

@@ -158,6 +158,28 @@ def test_the_aggregate_is_restored_with_the_beam_of_the_delivered_one(tmp_path):
     assert not any("-beam-shape" in task.command for task in plain)
 
 
+def test_the_aggregate_is_cleaned_to_the_limits_of_the_delivered_one(tmp_path):
+    parameters = _parameters({13: (0.60, 17.0), 19: (0.56, 16.5)})
+    parameters["continuum_threshold_jy"] = [1.32e-4, 1.2e-4]
+    parameters["continuum_niter"] = [30000000, 30000000]
+    build = dict(aggregate_continuum=True, **COMMON)
+
+    def limits(command):
+        return command[command.index("-abs-threshold") + 1], command[command.index("-niter") + 1]
+
+    # Without an image of the windows together: the first window's own limits.
+    first, _, joint = build_imaging_tasks(parameters, tmp_path, **build)[0]
+    assert limits(joint.command) == limits(first.command) == ("0.000132Jy", "30000000")
+
+    parameters["aggregate_threshold_jy"] = [6.4e-5, 6.4e-5]
+    parameters["aggregate_niter"] = [60000000, 60000000]
+    first, second, joint = build_imaging_tasks(parameters, tmp_path, **build)[0]
+    assert limits(joint.command) == ("6.4e-05Jy", "60000000")
+    assert joint.command.count("-abs-threshold") == 1 and joint.command.count("-niter") == 1
+    assert limits(first.command) == ("0.000132Jy", "30000000"), "a window keeps its own"
+    assert limits(second.command)[0] == "0.00012Jy"
+
+
 def test_one_window_or_no_flag_gives_no_aggregate_task(tmp_path):
     two = _parameters({13: (0.6, 17.0), 19: (0.56, 16.5)})
     assert not any(t.aggregate for t in build_imaging_tasks(two, tmp_path, **COMMON)[0])

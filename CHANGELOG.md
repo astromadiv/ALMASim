@@ -29,6 +29,13 @@ gh pr list --state merged --search "merged:2026-10-01..2026-12-31" --limit 600
   after the windows it was made of (#636).
 - A cube's line mask keeps only the islands that hold a line, so the second
   clean pass leaves the noise peaks of a wide window alone (#642).
+- With `--pipeline-line-free` the line-free channels are the ALMA pipeline's
+  `cont.dat` continuum ranges alone, the archive's own continuum bandwidth
+  (ALMASim's search had also removed a quarter of them in X3734_X6a, a noise
+  1.17 times the archive's). The continuum of the windows together is cleaned
+  to the threshold of the delivered image of the windows together; it had
+  taken the first window's, twice as high there, which left a ring of the
+  disk in the residual.
 
 **Documentation and the archive stages**
 

@@ -132,16 +132,14 @@ def test_subtract_uv_continuum_skips_without_rows_or_line_free_channels(fake_cas
 
 
 @pytest.mark.unit
-def test_a_window_full_of_lines_takes_the_pipelines_continuum_ranges_alone(
-    fake_casacore, monkeypatch
-):
+def test_the_pipelines_continuum_ranges_are_the_line_free_channels(fake_casacore, monkeypatch):
     fake_casacore["x.ms"] = ms = _ms(_visibilities())
     pipeline = np.zeros(64, bool)
     pipeline[28:38] = True
     monkeypatch.setattr(
         imaging_cont_dat, "pipeline_line_channels", lambda *a: (pipeline, "a.tgz: field F")
     )
-    # ALMASim's own search calls nearly every channel a line.
+    # ALMASim's own search calls nearly every channel a line: it is not asked.
     own = np.zeros(64, bool)
     own[:4] = True
     monkeypatch.setattr(imaging_uv_contsub, "line_free_channels", lambda s, usable, **k: own)
@@ -150,19 +148,17 @@ def test_a_window_full_of_lines_takes_the_pipelines_continuum_ranges_alone(
 
     assert not result.get("skipped") and result["line_ranges"] == "28~37"
     assert result["line_free_channels"] == 54 and result["cont_dat_line_channels"] == 10
-    assert "only 4 of 64 usable channels are line-free" in result["cont_dat_alone"]
-    assert imaging_cont_dat.cont_dat_log(result).startswith(
-        "cont.dat (a.tgz: field F) gives the 10 line channels alone: with ALMASim's own"
+    assert imaging_cont_dat.cont_dat_log(result) == (
+        "cont.dat (a.tgz: field F) gives the 10 line channels"
     )
     line = ms.columns[imaging_products.LINE_COLUMN]
     assert np.abs(line[:, 30:36].real - 1.5).max() < 0.05, "the line stays in LINE_DATA"
 
-    # cont.dat's own ranges too few as well: skipped, as without it.
+    # cont.dat's own ranges too few: skipped.
     pipeline[:] = True
     pipeline[:6] = False
     skipped = imaging_uv_contsub.subtract_uv_continuum("x.ms", pipeline_ms="x.ms")
-    assert "only 4 of 64 usable channels are line-free" in skipped["skipped"]
-    assert "cont_dat_alone" not in skipped
+    assert "only 6 of 64 usable channels are line-free" in skipped["skipped"]
 
 
 @pytest.mark.unit
@@ -194,12 +190,12 @@ def test_subtract_uv_continuum_takes_the_line_channels_it_is_given(fake_casacore
 
 
 @pytest.mark.unit
-def test_subtract_uv_continuum_leaves_out_the_pipeline_line_channels(fake_casacore, monkeypatch):
+def test_subtract_uv_continuum_fits_over_the_pipelines_continuum_channels(fake_casacore, monkeypatch):
     data = _visibilities()  # a line in channels 30-35
     fake_casacore["x.ms"] = ms = _ms(data)
     pipeline = np.zeros(64, bool)
     pipeline[10:16] = True  # a line only the pipeline's cont.dat names
-    pipeline[31:33] = True  # and one both name
+    pipeline[29:37] = True  # and the source's own
     seen = []
     monkeypatch.setattr(
         imaging_cont_dat,
@@ -216,10 +212,8 @@ def test_subtract_uv_continuum_leaves_out_the_pipeline_line_channels(fake_casaco
 
     assert seen == [("x.ms", "uid___A002_X1_X2.ms", "ous_index.csv")]
     assert result["cont_dat"] == "a.tgz: field F, pipeline window 23 (2 continuum ranges)"
-    assert result["cont_dat_line_channels"] == 6, "only the channels ALMASim called line-free"
-    ranges = [tuple(map(int, r.split("~"))) for r in result["line_ranges"].split(";")]
-    for channel in (10, 15, 30, 35):
-        assert any(a <= channel <= b for a, b in ranges), "lines in channels: both masks"
+    assert result["cont_dat_line_channels"] == 14, "every channel cont.dat calls line"
+    assert result["line_ranges"] == "10~15;29~36", "cont.dat's line channels alone"
     assert result["line_free_channels"] == 64 - result["line_channels"]
     line = ms.columns[imaging_products.LINE_COLUMN]
     assert np.abs(line[:, :8]).max() < 0.05, "the continuum is still fitted and removed"
@@ -348,7 +342,7 @@ def test_selfcal_prepare_selects_line_free_channels_and_the_busiest_antenna(fake
 
 
 @pytest.mark.unit
-def test_selfcal_prepare_leaves_out_the_pipeline_line_channels(fake_casacore, monkeypatch):
+def test_selfcal_prepare_takes_the_pipelines_continuum_channels(fake_casacore, monkeypatch):
     fake_casacore["p.ms"] = _ms(_visibilities())
     fake_casacore["p.ms/ANTENNA"] = FakeTable(
         {"NAME": np.array(["DA41", "DA42", "DV01", "DV02", "PM03"])}
@@ -362,8 +356,8 @@ def test_selfcal_prepare_leaves_out_the_pipeline_line_channels(fake_casacore, mo
 
     prepared = imaging_selfcal_casa_ops.selfcal_prepare("p.ms", pipeline_ms="uid.ms")
 
-    assert prepared["spw"].startswith("0:10~")
-    assert prepared["line_free_channels"] == plain["line_free_channels"] - 10
+    assert prepared["spw"] == "0:10~63", "the channels cont.dat calls continuum"
+    assert prepared["line_free_channels"] == 54 > plain["line_free_channels"]
     assert prepared["cont_dat"] == "a.tgz: field F" and prepared["cont_dat_line_channels"] == 10
     assert "cont_dat" not in plain
 

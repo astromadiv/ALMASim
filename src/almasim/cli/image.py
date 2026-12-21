@@ -1274,10 +1274,11 @@ def image_from_ms(
         False,
         "--pipeline-line-free/--no-pipeline-line-free",
         help=(
-            "Also leave out of the line-free channels of --uv-contsub and --selfcal the "
-            "channels the ALMA pipeline's cont.dat calls line (read from the member's "
-            "calibration/*auxproducts.tgz, found through the ous_index.csv): a channel is "
-            "line-free only when both call it continuum. Off by default."
+            "Take as the line-free channels of --uv-contsub and --selfcal the channels the "
+            "ALMA pipeline's cont.dat calls continuum (read from the member's "
+            "calibration/*auxproducts.tgz, found through the ous_index.csv), the channels "
+            "the archive's own continuum uses; ALMASim's own search decides only where "
+            "cont.dat cannot be used. Off by default."
         ),
         rich_help_panel="Continuum subtraction",
     ),
