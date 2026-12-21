@@ -28,6 +28,17 @@ gh pr list --state merged --search "merged:2026-10-01..2026-12-31" --limit 600
   counts the continuum once; the continuum of the windows together is named
   after the windows it was made of (#636).
 
+**Documentation and the archive stages**
+
+- The documentation is reviewed against the code, with an overview page, this
+  changelog, and the pages served by `almasim mcp` (`list_docs`, `read_doc`);
+  `image alma-selfcal`, `image round-trip` and `noise report` run as jobs
+  (#643).
+- Unpacking several execution blocks in a delivery tree reports its
+  MeasurementSets, so their calibration follows; `ous_index.csv` lists a raw
+  MS unpacked outside the tree; `visibilities extract` leaves a member's
+  calibration archives alone; `almasim predict` takes `*.ms.split.cal` (#644).
+
 ## November 2026
 
 **Noise models released: `alma@2` to `alma@8`**

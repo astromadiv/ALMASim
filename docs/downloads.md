@@ -252,11 +252,10 @@ execution block: `eb_uid`, `project_code`, `science_goal_uid`,
 `group_ous_uid`, `member_ous_uid`, `member_folder` (relative to the index),
 `alma_calibrated` (`yes` when the member has the block's calapply file) and
 the paths of its `raw_ms` and `calibrated_ms`, those in its member folder
-first and else those in the stages' own folders: `<eb>.ms.split.cal` and
-`<eb>.ms` directly in the calibrated and raw folders. A raw MS the unpack
-stage wrote outside the tree is in a `working/` subfolder
-(`<archive-output-root>/raw_ms/working/<eb>.ms`), so its `raw_ms` cell is
-empty. A calibrated MS in such a folder whose execution block no member lists
+first and else those in the stages' own folders: `<eb>.ms.split.cal` in the
+calibrated folder, and `<eb>.ms` in the raw folder or its `working/`
+subfolder, where the unpack stage writes outside the tree
+(`<archive-output-root>/raw_ms/working/<eb>.ms`). A calibrated MS in such a folder whose execution block no member lists
 is reported.
 
 An image-from-ms output directory that is the root of the tree (it holds
@@ -284,10 +283,10 @@ run them one at a time over a folder that is already on disk.
   default every folder below it, for `.tar`, `.tgz` and `.tar.gz` files and
   extracts each into `--destination` (the same folder by default). An archive
   without a single top-level folder is extracted into `<archive stem>/`. The
-  archives stay on disk unless `--delete-archives` is given. The search below
-  an extracted delivery tree also finds the caltables and flag-version
-  archives in the members' `calibration/` folders; `--no-recursive` reads
-  only the folder itself.
+  archives stay on disk unless `--delete-archives` is given. The caltables
+  and flag-version archives in the members' `calibration/` folders are left
+  as they are, since calibration reads them as archives; `--no-recursive`
+  reads only the folder itself.
 - **Unpack** (`visibilities unpack`, `--unpack-ms`) imports each
   `<eb>.asdm.sdm` with CASA `importasdm` into `<eb>.ms` and counts its rows:
   an MS without rows is a failure.
@@ -390,9 +389,9 @@ the MS to `<that SPW folder>/<MS name>.predicted` and writes the prediction
 model is skipped, and an existing `.predicted` MS is an error. A model with
 one plane serves every channel; a cube needs one plane per channel of the
 window. The Stokes I model goes to the parallel hands (XX and YY, or RR and
-LL) and the cross hands are zero. The input is a folder named `*.ms`, or a
-folder searched recursively for them, so a calibrated `<eb>.ms.split.cal` is
-not found. The tasks run on Slurm, one per MS, unless `--no-use-slurm` is
+LL) and the cross hands are zero. The input is one MeasurementSet, `*.ms` or
+`*.ms.split.cal`, or a folder searched recursively for both; a folder that
+holds none is refused. The tasks run on Slurm, one per MS, unless `--no-use-slurm` is
 given. See [`almasim predict`](cli.md#almasim-predict).
 
 ## Skipping execution blocks ALMA never calibrated

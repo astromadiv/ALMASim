@@ -215,3 +215,36 @@ def test_unpack_writes_next_to_the_asdms_by_default(tmp_path, monkeypatch):
     result = runner.invoke(cli.app, ["visibilities", "unpack", "--input-root", str(root)])
     assert result.exit_code == 0, result.output
     assert seen["output_root"] == root.resolve()
+
+
+def test_the_index_finds_a_raw_ms_unpacked_outside_the_tree(tmp_path):
+    """Outside a tree unpack writes ``<raw root>/working/<eb>.ms``: the index lists it."""
+    root, _, _, calibrated, raw = _tree(tmp_path)
+    unpacked = raw_ms_path(raw, "uid___A002_X9_X2")
+    assert unpacked == raw / "working" / "uid___A002_X9_X2.ms"
+    _ms(unpacked.parent, unpacked.name)
+
+    done = write_ous_index(root, calibrated, raw, echo=lambda message: None)
+
+    with done.index_path.open() as handle:
+        rows = {row["eb_uid"]: row for row in csv.DictReader(handle)}
+    assert rows["uid___A002_X9_X2"]["raw_ms"] == str(unpacked)
+    assert rows["uid___A002_X9_X1"]["raw_ms"] == str(raw / "uid___A002_X9_X1.ms")
+
+
+def test_extract_leaves_a_members_calibration_archives_alone(tmp_path):
+    """The flag versions and caltables of ``calibration/`` are read as archives."""
+    from almasim.services.archive.pipeline import _find_archives
+
+    root, first, _, _, _ = _tree(tmp_path)
+    (first / "calibration").mkdir(exist_ok=True)
+    (first / "calibration" / "uid___A002_X9_X2.ms.flagversions.tgz").write_bytes(b"")
+    (first / "calibration" / "uid___A001_X1_X3.session_1.caltables.tgz").write_bytes(b"")
+    product = root / "2023.1.00001.S_uid___A001_X1_X3_001_of_001.tar"
+    product.write_bytes(b"")
+    loose = tmp_path / "calibration"
+    loose.mkdir()
+    (loose / "mine.tgz").write_bytes(b"")
+
+    assert _find_archives(root, True) == [product]
+    assert _find_archives(tmp_path, True) == [loose / "mine.tgz", product]

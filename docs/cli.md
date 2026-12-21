@@ -388,7 +388,7 @@ $ almasim predict [OPTIONS] {input_ms_or_folder} {output_directory}
 
 **Arguments**:
 
-* `input_ms_or_folder`: Single MS directory or folder of MSs  [required]
+* `input_ms_or_folder`: One MeasurementSet (*.ms or *.ms.split.cal), or a folder searched for them  [required]
 * `output_directory`: Directory containing model FITS products  [required]
 
 **Options**:
