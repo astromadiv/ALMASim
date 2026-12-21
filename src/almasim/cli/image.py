@@ -88,11 +88,23 @@ image_app = typer.Typer(
 )
 
 
+_MS_SUFFIXES = (".ms", ".ms.split.cal")  # simulated or raw, and calibrated
+
+
 def _iter_ms_inputs(input_path: Path) -> list[Path]:
-    if input_path.is_dir() and input_path.name.endswith(".ms"):
+    """The MeasurementSets of ``input_path``: itself, or those found under a folder."""
+    if input_path.is_dir() and input_path.name.endswith(_MS_SUFFIXES):
         return [input_path]
     if input_path.is_dir():
-        return sorted(path for path in input_path.rglob("*.ms") if path.is_dir())
+        found = sorted(
+            path
+            for suffix in _MS_SUFFIXES
+            for path in input_path.rglob(f"*{suffix}")
+            if path.is_dir()
+        )
+        if not found:
+            raise typer.BadParameter(f"No MeasurementSet (*.ms, *.ms.split.cal) under {input_path}")
+        return found
     raise typer.BadParameter(f"Input path is not a MeasurementSet or MS folder: {input_path}")
 
 

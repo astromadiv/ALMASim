@@ -241,8 +241,8 @@ def write_ous_index(
     """Write the tree's ``ous_index.csv``: every execution block, its member and its MSs.
 
     An EB's MSs are those in its member folder (``raw/<eb>.ms``,
-    ``calibrated/<eb>.ms.split.cal``) or else those in ``raw_ms_root`` and
-    ``calibrated_ms_root``, for stages given a folder of their own. The index is
+    ``calibrated/<eb>.ms.split.cal``) or else those in ``raw_ms_root`` (or its
+    ``working/``) and ``calibrated_ms_root``, for stages given a folder of their own. The index is
     rewritten whole; ``index_path`` defaults to ``<delivery_root>/ous_index.csv``.
     """
     root = Path(delivery_root)
@@ -250,7 +250,11 @@ def write_ous_index(
     calibrated = _ms_by_eb(
         Path(calibrated_ms_root) if calibrated_ms_root else None, ".ms.split.cal"
     )
-    raw = _ms_by_eb(Path(raw_ms_root) if raw_ms_root else None, ".ms")
+    # Outside a tree, unpack writes a raw MS in its root's ``working/`` folder.
+    raw = {
+        **_ms_by_eb(Path(raw_ms_root) / "working" if raw_ms_root else None, ".ms"),
+        **_ms_by_eb(Path(raw_ms_root) if raw_ms_root else None, ".ms"),
+    }
     without_member = [str(ms) for eb, ms in calibrated.items() if eb not in members]
     for eb, member in members.items():
         for found, folder, suffix in (

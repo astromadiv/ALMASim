@@ -7,6 +7,18 @@
 - Never reference the past in the docs. No "before #NNN", "used to", "until", "since", "previously", "now", "no longer" or "changed in". No notes about old outputs or migration, and no troubleshooting rows for behaviour that no longer exists. Give a reason as a fact about the present, for example "the row's Int.Time is the whole observing unit's, so ...", not as a story of what was fixed.
 - History belongs in commit messages, PR descriptions and the changelog, never in `docs/`.
 
+## Writing about ALMASim
+
+To explain what ALMASim does, or to write a report or a presentation about it, read the docs before the code:
+
+1. `docs/overview.md`: every capability, in one page, with the page that explains each.
+2. The page of each capability (`docs/downloads.md`, `docs/metadata.md`, `docs/imaging.md`, `docs/simulation.md`, `docs/noise.md`, `docs/noise_models.md`, `docs/console.md`, `docs/mcp.md`) for how it works, its defaults, its outputs and its numbers. `docs/cli.md` lists every command and option.
+3. `CHANGELOG.md`: what was added when, by month and subject, with the pull requests. For more detail on a change, `gh pr view <number>`.
+
+Without a checkout, the `almasim` MCP server serves the same pages: `list_docs`, then `read_doc` with a page name and, for a long page, a section. State only what the docs or the code say; where a number matters (a model's validation, a default), quote it from its page.
+
+When a change adds or changes a capability, update `docs/overview.md` and add a line to `CHANGELOG.md` in the same PR.
+
 ## Running almasim: the MCP server
 
 The `almasim` MCP server is installed in the user's Claude Code config (shared install on zwicky, `almasim mcp`). Its tools are named `mcp__almasim__<tool>`; if they are deferred, load them with ToolSearch first. If the server is missing or fails to connect, say so and fall back to `almasim submit` (never run a heavy command on the login node). Full reference: `docs/mcp.md`.

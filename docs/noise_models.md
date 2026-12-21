@@ -58,11 +58,12 @@ not sky. ALMASim calls each such thing a **component** of the noise model:
 
 A **noise model** says which of these components a simulation applies and
 how strong each one is. It is a small JSON file. ALMASim ships the released
-ones (today `alma`, versions 1 to 4, all set from measurements of 100
-real, calibrated ALMA cycle 11 windows; `alma` alone names version 4, which
-passed every check of `noise validate` on 70 of them; each file's
-`provenance` says where its values come from) and you can write or build
-your own.
+ones (`alma`, versions 1 to 8, set from measurements of 100 to 248 real,
+calibrated ALMA cycle 11 windows; `alma` alone names version 8, `alma@8`,
+which passed every check of `noise validate` on 100 windows; each file's
+`provenance` says where its values come from, and
+[the table of versions](#the-released-versions) what each was validated on)
+and you can write or build your own.
 
 ### Words used on this page
 
@@ -145,6 +146,7 @@ almasim noise show                    # the released models and their versions, 
 almasim noise show alma               # one model: each component, on or off, with its values
 almasim noise show alma --json        # the model's JSON
 almasim noise show my-candidate.json --noise-without slow_phase
+almasim noise show alma --noise-only thermal   # as a run with that choice applies it
 almasim noise components              # every component and every parameter, with its meaning
 almasim noise schema -o schema.json   # the JSON Schema a model file must satisfy
 ```
@@ -256,6 +258,26 @@ every band from 2 to 10.
 (`antenna_gains.amp_rms`, 0.050) and the baseline errors (`baseline_errors`'
 four values), which come from the 14 of those 248 windows whose continuum
 S/N is at least 250 (`noise aggregate --bright-snr 250`).
+
+#### The released versions
+
+Each file's `provenance` records the windows its values were set from
+(`windows`) and, in its `notes`, the validation it passed:
+
+| Version | Values set from | Validated on | Verdict of `noise validate` |
+|---|---|---|---|
+| `alma@1` | 100 windows | not recorded | none recorded |
+| `alma@2` | 100 windows | 70 windows | passed every check |
+| `alma@3` | 100 windows | 70 windows | passed every check |
+| `alma@4` | 100 windows | 70 windows | passed every check |
+| `alma@5` | 127 windows | 100 windows | passed every check |
+| `alma@6` | 148 windows | 100 windows | passed every check |
+| `alma@7` | 248 windows | 100 windows | passed every check |
+| `alma@8` | 248 windows | 100 windows | passed every check |
+
+Every released file carries the same `description`, a generic label of what
+a model holds; a version's own data, method and validation are in its
+`provenance`, which is the reference.
 
 Every component also takes `"enabled": false`, which keeps it in the file but
 does not apply it. Parameters have bounds (a correlation between 0 and 1, an
@@ -1121,7 +1143,8 @@ block's by more than 10%, by up to 3 mm). A 7 m array's windows have no
 `pwv`: its antennas carry no water vapour radiometer, so its QA0 report has
 none, and its archive row holds the PWV the observation was scheduled for. It writes `noise/windows.csv` and `noise/rows.csv` (the
 archive rows, with a `name` column), and lists the windows it left out and
-why. The console's *Noise models* page runs it for you.
+why. `--max-windows N` keeps the first N windows and `--names a,b` only the
+named ones. The console's *Noise models* page runs it for you.
 
 ### Step 1: measure every window (`noise extract`)
 
@@ -1132,8 +1155,10 @@ almasim noise extract --windows windows.csv --out noise/ --backend slurm \
 
 Each window becomes its own Slurm task. It writes
 `noise/windows/<name>/window.json` and `antenna.npz`. Windows already
-measured are skipped when you run it again; failures are listed in
-`noise/failures.json` and do not stop the others.
+measured are skipped when you run it again (`--overwrite` measures them
+again); failures are listed in `noise/failures.json` and do not stop the
+others, and make the command exit with status 1 unless `--allow-partial` is
+given and at least one window was measured.
 
 It then reports what it measured, before any model is fitted, in three files
 in `noise/`:
@@ -1163,8 +1188,8 @@ Measured on 3 window(s) (median, 16-84% range):
 Report: noise/extract_report.md
 ```
 
-`almasim noise report --out noise/` writes the three files again for an
-extraction folder, for example one measured before the report existed. Six real windows took 53 s
+`almasim noise report --out noise/` writes the three files again for any
+extraction folder. Six real windows took 53 s
 and 1.4 GB in all. Its `exposure` also records `resolution_hz`, the window's
 `RESOLUTION` as its MS gives it, from which `noise validate` simulates the
 window's own channel averaging, and `high_weight_fraction`, the share of its
@@ -1230,7 +1255,9 @@ almasim noise fit --windows windows.csv --out noise/ --backend slurm \
 It needs Step 1's `window.json` (it reads the noise level and channel
 correlation from it) and the `task_dir` column. It writes
 `noise/windows/<name>/fit.json`; failures are listed in
-`noise/failures-fit.json`. Faint windows get a `fit.json` saying why nothing
+`noise/failures-fit.json`. The noise-only references it compares with are
+drawn `--realizations` times (3) from `--seed` (0); `--overwrite` fits
+fitted windows again and `--allow-partial` is as in Step 1. Faint windows get a `fit.json` saying why nothing
 was fitted. By default the clean model is the continuum model where the real
 continuum image is above 5 sigma (widened by the beam) plus the cube model
 in the line channels, inside the line mask (`--continuum-model`,
@@ -1273,7 +1300,8 @@ almasim noise aggregate --out noise/ --from alma
 ```
 
 It reads every `window.json` and `fit.json` under `noise/windows/` and writes
-`noise/candidate.json`: `alma` (its newest version) with every value the
+`noise/candidate.json` (`--output` to write it elsewhere; `--from` also
+takes a fixed version, a site model or a file): `alma` (its newest version) with every value the
 windows measure replaced by their median. It prints, for each value, the
 median, the 16th-84th percentile range and how many windows it comes from,
 and records the same in the candidate's `provenance.values`. A value fewer
@@ -1345,7 +1373,13 @@ two residuals then differ by more than their noise, while their jackknifes
 compare the noise alone, so the criteria judge the continuum on the
 jackknife and report the cleaned residual's ratio beside it. All of it goes
 under `noise/validation/<the model's sha256, 12 characters>/`, so validations
-of different models never mix. At the end, `noise compare` writes
+of different models never mix. Windows already validated are skipped on a
+rerun (`--overwrite` validates them again), `--name` validates one window of
+the table, `--seed` sets the simulations' seed, and the simulated MSs are
+removed unless `--keep-ms` is given. Each window's imaging takes
+`--num-cores` (8) and `--task-memory-gb` (40) and at most `--imaging-timeout`
+seconds (10800). `--allow-partial` is as in Step 1. At the end (unless
+`--no-judge`), `noise compare` writes
 `comparison.json` and prints a table: per metric, the median of the
 per-window ratio (simulated over real, for noise levels and correlation
 areas) or difference (for shapes: kurtosis, channel spread, neighbour
@@ -1553,7 +1587,10 @@ median alone) and `checked` (the metrics whose p is
 checked: the three noise levels, `jk.sigma` standing for the continuum's
 as in the table above), for example
 `{"noise_tolerance": 0.1, "checked": []}`. `noise compare` alone re-judges
-what `noise validate` produced.
+what `noise validate` produced, with the same `--model`, `--windows`,
+`--measured` and `--out` and an optional `--criteria`: it rewrites
+`validation/<sha>/comparison.json` and exits with status 1 when the model
+does not pass.
 
 ### Step 6: release it (`noise promote`)
 
@@ -1567,11 +1604,11 @@ passed. It writes `src/almasim/services/noise_model/models/alma-9.json` in
 your ALMASim checkout (`--models-dir` to write elsewhere), the version being
 the newest released one plus 1. You then open a pull request that adds it:
 `alma` then means version 9, `alma@1` to `alma@8` stay available, the tests that pin
-`alma`'s values are updated, and if the default model changes what runs
-produce, the pull request is labelled `golden:supersede` with a new golden
-baseline. The golden simulation runs one case through
+`alma`'s values are updated. The golden simulation runs one case through
 `--noise-model alma@1`, so the noise components' code path is under the
-gate.
+gate and a new version leaves the golden products as they are; the pull
+request is labelled `golden:supersede`, with a new golden baseline, when it
+changes what that case or a run without a noise model produces.
 
 With `--site` it goes to the site's models folder instead (see
 [the team's own models](#the-teams-own-models)), under a name of its own
@@ -1594,14 +1631,19 @@ submit_pipeline(steps, load_profile(), title="alma from cycle 11")
 
 Extract, fit, aggregate and validate run as ALMASim jobs (Slurm jobs under
 a cluster profile), each starting when the one before it succeeds; the
-`extract`, `fit` and `validate` arguments add options to those steps.
+`extract`, `fit` and `validate` arguments add options to those steps, and
+`base=` names the model the candidate starts from (`noise aggregate
+--from`: `alma` by default, a fixed version such as `alma@7` or a site
+model otherwise). The candidate is `candidate.json` in the folder.
 Promotion stays a person's decision.
 
 The console's *Noise models* page runs this chain for an imaging run, from
 `noise windows` to `noise validate`, and shows the candidate and the
-verdict ([console](console.md#noise-models)). Each step there takes
-`--allow-partial`: a window that fails is listed in the step's failures
-file and left out, and the step fails only when every window does.
+verdict ([console](console.md#noise-models)). Its `noise extract`, `noise
+fit` and `noise validate` steps run with `--allow-partial`: a window that
+fails is listed in the step's failures file and left out, and the step
+fails only when every window does. Without the option, on the command line
+too, one failed window makes the step exit with status 1.
 
 ## Adding a component
 

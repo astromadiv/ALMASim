@@ -76,10 +76,12 @@ submit` ([the job profile](console.md)).
 | `submit_command` | Runs `almasim <argv>` as a run: a Slurm job, or a process on the server's node where the profile says so. Takes `cpus`, `memory`, `time`, `partition`, `account`, a `title` and `after` (run ids that must succeed first). |
 | `list_runs` | The runs, newest first: yours, or the team's with `everyone`. |
 | `show_run` | One run: command, resources, state, exit code, folder. |
-| `run_logs` | The end of a run's `stdout.log` or `stderr.log`. |
-| `wait_for_run` | Waits until a run ends, for at most 30 minutes per call, and returns it. |
+| `run_logs` | The end of a run's `stdout.log` or `stderr.log`: its last 200 lines, or `tail_lines` of them. |
+| `wait_for_run` | Waits until a run ends and returns it: for 5 minutes, or `timeout_s`, at most 30 minutes per call. |
 | `cancel_run` | Stops a run of yours. |
 | `run_here` | Runs a light command on the server's node and returns what it prints: `noise show`, `noise components`, `noise schema`. |
+| `list_docs` | The documentation pages: each one's name, title, size and sections. |
+| `read_doc` | A page, or one section of it, as Markdown. |
 
 The commands and their options come from the CLI's own definitions, the
 ones the [CLI reference](cli.md) and the console's forms are made from, so
@@ -101,8 +103,17 @@ is a run, so an assistant on a login node does no heavy work there.
 Long logs and outputs are cut to their last 20 000 characters, with a line
 saying how much was left out.
 
+`list_docs` and `read_doc` serve the pages of this documentation, the
+README and the changelog, from the installed package or a source checkout,
+so an assistant can explain a step or write about ALMASim from what the
+installed version does. The page `overview` maps every capability to the
+page that explains it, and `CHANGELOG` holds the history. A page longer than
+20 000 characters is given by section: without a section, `read_doc` answers
+with the page's outline.
+
 The tools that only read (`list_commands`, `describe_command`, `list_runs`,
-`show_run`, `run_logs`, `wait_for_run`) are marked read-only, so a client
+`show_run`, `run_logs`, `wait_for_run`, `list_docs`, `read_doc`) are marked
+read-only, so a client
 can run them without asking. `submit_command`, `cancel_run` and `run_here`
 are not: a client asks you first, unless you allowed them. `noise promote`
 releases a noise model for the whole team; the server's instructions tell

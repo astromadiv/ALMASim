@@ -1176,3 +1176,34 @@ def test_run_archive_stages_collects_failures(monkeypatch, tmp_path):
     assert result.raw_ms == ["/raw/uid___A.ms"]
     assert result.calibrated_ms == ["/cal/uid___A.ms.split.cal"]
     assert not result.ok and result.failures[0].label == "uid___B"
+
+
+def test_unpack_single_uid_returns_the_ms_in_its_member_folder(tmp_path, monkeypatch):
+    """In a delivery tree the raw MS is ``<member>/raw/<eb>.ms``, not ``working/``."""
+    from almasim.services.archive.unpack import raw_ms_path
+
+    eb = "uid___A002_X9_X1"
+    member = (
+        tmp_path
+        / "2023.1.00001.S"
+        / "science_goal.uid___A001_X1_X1"
+        / "group.uid___A001_X1_X2"
+        / "member.uid___A001_X1_X3"
+    )
+    (member / "raw" / f"{eb}.asdm.sdm").mkdir(parents=True)
+    expected = raw_ms_path(tmp_path, eb)
+    assert expected == member / "raw" / f"{eb}.ms"
+    expected.mkdir()  # what the import subprocess leaves
+    fake_popen(monkeypatch)
+    patch_everywhere(monkeypatch, cli_products, "_casa_bundled_lib_dir", lambda: None)
+
+    found = cli_products._unpack_single_uid(
+        input_root=str(tmp_path),
+        raw_output_root=str(tmp_path),
+        asdm_uid=eb,
+        casa_data_root=None,
+        skip_casa_data_update=True,
+        overwrite=False,
+    )
+
+    assert found == [str(expected)]

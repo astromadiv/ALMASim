@@ -10,6 +10,8 @@ Claude Desktop, any MCP client) starts it as ``almasim mcp`` and gets:
   the web console submit it (same profile, same run folders, same policy);
 - the runs: list, show, logs, wait, cancel;
 - ``run_here`` for the few commands that only read small files;
+- the documentation: ``list_docs`` and ``read_doc`` serve the pages of
+  ``docs/``, the README and the changelog (:mod:`almasim.pages`);
 - prompts, which a client offers as commands of its own (in Claude Code:
   ``/mcp__almasim__runs``).
 
@@ -54,6 +56,10 @@ where the profile says so); follow it with show_run, run_logs and
 wait_for_run. Never run heavy almasim commands in a shell on a login node:
 submit them. `noise promote` releases a noise model for the whole team: ask
 the user before submitting it.
+To explain or write about ALMASim (what it can do, how a step works, what
+changed and when), read its documentation with list_docs and read_doc: start
+with the page "overview", which maps every capability to its page; the page
+"CHANGELOG" holds the history.
 """
 
 # The user profile `almasim mcp --profile` named; None: the environment's.
@@ -160,6 +166,51 @@ def describe_command(command: str) -> dict[str, Any]:
     if name in LIGHT_COMMANDS:
         return {"name": name, "runs_on": "here", "help": _almasim([*name.split(), "--help"])}
     raise ToolError(f"unknown command {name!r}: list_commands names them all")
+
+
+def list_docs() -> list[dict[str, Any]]:
+    """ALMASim's documentation pages: name, title, size and sections.
+
+    The pages describe what ALMASim does today. "overview" maps every
+    capability to the page that explains it, and is the one to read first;
+    "CHANGELOG" is the history (what changed, when, in which pull request);
+    "cli" is every command and option. Read one with read_doc.
+    """
+    from almasim import pages
+
+    listed = pages.list_pages()
+    if not listed:
+        raise ToolError("this install has no documentation pages: read them in the repository")
+    return listed
+
+
+def read_doc(page: str, section: str = "") -> str:
+    """A documentation page, or one section of it, as Markdown.
+
+    ``page`` is a name from list_docs ("overview", "imaging", "noise_models",
+    ...); ``section`` is one of its headings. A page longer than 20 000
+    characters is not returned whole: without a section the answer is its
+    outline, to choose sections from.
+    """
+    from almasim import pages
+
+    try:
+        text = pages.read_page(page, section or None)
+    except pages.PageError as exc:
+        raise ToolError(str(exc)) from exc
+    if len(text) <= MAX_OUTPUT_CHARS:
+        return text
+    if section:
+        return text[:MAX_OUTPUT_CHARS] + (
+            f"\n[... {len(text) - MAX_OUTPUT_CHARS} more characters: ask for a subsection]\n"
+        )
+    outline = "\n".join(
+        f"{'  ' * (level - 1)}- {title}" for level, title, _ in pages.headings(text)
+    )
+    return (
+        f"{page} is {len(text)} characters, too long to return whole. "
+        f"Ask for one of its sections with read_doc(page, section):\n{outline}\n"
+    )
 
 
 def submit_command(
@@ -344,10 +395,21 @@ TOOLS: tuple[Callable[..., Any], ...] = (
     wait_for_run,
     cancel_run,
     run_here,
+    list_docs,
+    read_doc,
 )
 # Tools that only read: a client may run these without asking the user.
 READ_ONLY = frozenset(
-    {"list_commands", "describe_command", "list_runs", "show_run", "run_logs", "wait_for_run"}
+    {
+        "list_commands",
+        "describe_command",
+        "list_runs",
+        "show_run",
+        "run_logs",
+        "wait_for_run",
+        "list_docs",
+        "read_doc",
+    }
 )
 PROMPTS: dict[str, Callable[..., str]] = {
     "runs": prompt_runs,

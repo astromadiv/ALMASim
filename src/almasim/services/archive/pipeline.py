@@ -403,13 +403,15 @@ def _unpack_single_uid(
             f"Last {len(tail_lines)} log lines:\n{tail_text}"
         )
 
-    # Discover output paths produced by the subprocess.
-    working_dir = _Path(raw_output_root) / "working"
-    expected = working_dir / f"{asdm_uid}.ms"
+    # The MS is where the subprocess wrote it: in the EB's member folder of a
+    # delivery tree, in ``working/`` otherwise (raw_ms_path knows which).
+    from almasim.services.archive.unpack import raw_ms_path
+
+    expected = raw_ms_path(raw_output_root, asdm_uid)
     if expected.is_dir():
         return [str(expected)]
     # Fallback: scan for any MS produced for this UID.
-    return [str(p) for p in working_dir.glob(f"{asdm_uid}*.ms") if p.is_dir()]
+    return [str(p) for p in sorted(expected.parent.glob(f"{asdm_uid}*.ms")) if p.is_dir()]
 
 
 def _calibrate_single_uid(
@@ -885,10 +887,17 @@ def _safe_extract_tar_archive(
 
 
 def _find_archives(root: Path, recursive: bool) -> list[Path]:
+    """The archives to extract under ``root``.
+
+    A member's ``calibration/`` folder is left out: its ``.tgz`` files (flag versions,
+    calibration tables) are part of the delivery, read as they are by calibration.
+    """
     candidates = root.rglob("*") if recursive else root.iterdir()
     archives = []
     for path in candidates:
         if not path.is_file():
+            continue
+        if path.parent.name == "calibration" and path.parent.parent.name.startswith("member."):
             continue
         name = path.name.lower()
         if name.endswith(".tar") or name.endswith(".tgz") or name.endswith(".tar.gz"):

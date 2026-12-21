@@ -33,18 +33,48 @@ ALMASim can:
 
 ## Query interfaces
 
-- **Command line**: `almasim metadata` takes the filters as options and
-  writes the normalized rows with `--save-csv`. `--save-products-csv` also
+- **Command line**: `almasim metadata` takes the filters as options, asks
+  for confirmation (`-y` skips the question) and writes the normalized rows
+  to `--save-csv`, `~/almasim_outputs/metadata_query_results.csv` by default.
+  It prints the number of rows and the first five. `--limit` keeps the first
+  rows of the complete query result. `--visible-column` picks the columns to
+  write (see [Columns](#columns)). `--save-products-csv` also
   resolves the rows' data products for
   [`almasim products download`](downloads.md), and `--count-executions` adds
   `n_executions`. See [`almasim metadata`](cli.md#almasim-metadata).
 - **Python**: `almasim.services.metadata.tap` exports
   `query_metadata_by_science(include=..., exclude=..., save_to=...)`,
   `query_metadata_by_targets`, `query_products` and `load_metadata`.
+  `query_products` returns the members' ObsCore rows (one per product, with
+  `dataproduct_type`, `calib_level` and `access_url`), which describe the
+  products; the downloadable files and their sizes come from DataLink,
+  through `almasim.services.download.resolve_products`
+  ([Downloads](downloads.md#the-products-csv)).
 - **Web console**: the [*Archive* page](console.md#archive) runs the same
   query as a job.
 - **Examples**: [`examples/query_metadata_cli.py`](../examples/query_metadata_cli.py)
   and [`examples/query_metadata_notebook.ipynb`](../examples/query_metadata_notebook.ipynb).
+
+## Columns
+
+The rows carry these fields (`ALL_COLUMNS`, in this order); each is the
+ObsCore column named beside it, or derived from it:
+
+| Field | ObsCore column | Field | ObsCore column |
+|---|---|---|---|
+| `ALMA_source_name` | `target_name` | `Vel.res.` | `velocity_resolution` |
+| `Band` | `band_list` | `RA`, `Dec` | `s_ra`, `s_dec` |
+| `Array_type` | derived from `antenna_arrays` | `FOV` | `s_fov` |
+| `antenna_arrays` | `antenna_arrays` | `Int.Time` | `t_resolution` |
+| `Ang.res.` | `spatial_resolution` | `Cont_sens_mJybeam` | `cont_sensitivity_bandwidth` |
+| `Obs.date` | `obs_release_date` | `Line_sens_10kms_mJybeam` | `sensitivity_10kms` |
+| `Project_abstract` | `proposal_abstract` | `Bandwidth` | `bandwidth` |
+| `science_keyword` | `science_keyword` | `Freq` | `frequency` |
+| `scientific_category` | `scientific_category` | `Freq.sup.` | `frequency_support` |
+| `QA2_status` | `qa2_passed` | `proposal_id` | `proposal_id` |
+| `Type` | `type` | `member_ous_uid` | `member_ous_uid` |
+| `PWV` | `pwv` | `group_ous_uid` | `group_ous_uid` |
+| `SB_name` | `schedblock_name` | | |
 
 ## Execution blocks
 

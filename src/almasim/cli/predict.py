@@ -26,7 +26,9 @@ predict_app = typer.Typer(
 
 @predict_app.command("ms-from-image")
 def ms_from_image(
-    input_ms_or_folder: Path = typer.Argument(help="Single MS directory or folder of MSs"),
+    input_ms_or_folder: Path = typer.Argument(
+        help="One MeasurementSet (*.ms or *.ms.split.cal), or a folder searched for them"
+    ),
     output_directory: Path = typer.Argument(help="Directory containing model FITS products"),
     use_slurm: bool = typer.Option(
         help="Whether or not to use slurm or not", default=True, rich_help_panel="Cluster"

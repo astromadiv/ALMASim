@@ -1,0 +1,164 @@
+# Changelog
+
+What changed in ALMASim, by month and by subject, with the pull requests that
+did it. The documentation in `docs/` describes what ALMASim does today; this
+file is where its history is kept. Dependency bumps are left out.
+
+To see everything merged in a period:
+
+```bash
+gh pr list --state merged --search "merged:2026-10-01..2026-12-31" --limit 600
+```
+
+## December 2026
+
+**Comparing ALMASim's images with ALMA's own, and the round trip**
+
+- `image alma-selfcal` replays the self-calibration ALMA's pipeline applied to
+  a member, and `image image-from-ms` takes defaults suited to a comparison
+  with ALMA's products (#631).
+- `image round-trip`: each imaged window of a member is simulated from its own
+  clean models with a noise model and imaged as the real one was (#633). Each
+  field's simulated windows are also imaged together, as the real continuum
+  of the windows together is (#641).
+- Images carry the delivered image's rest frequency (`RESTFRQ`), and simulated
+  images the spectral frame of the real cube (#634).
+- A window with too few line-free channels for the continuum fit is fitted
+  over the ALMA pipeline's `cont.dat` ranges alone; a round trip's sky model
+  counts the continuum once; the continuum of the windows together is named
+  after the windows it was made of (#636).
+
+**Documentation and the archive stages**
+
+- The documentation is reviewed against the code, with an overview page, this
+  changelog, and the pages served by `almasim mcp` (`list_docs`, `read_doc`);
+  `image alma-selfcal`, `image round-trip` and `noise report` run as jobs
+  (#643).
+- Unpacking several execution blocks in a delivery tree reports its
+  MeasurementSets, so their calibration follows; `ous_index.csv` lists a raw
+  MS unpacked outside the tree; `visibilities extract` leaves a member's
+  calibration archives alone; `almasim predict` takes `*.ms.split.cal` (#644).
+
+## November 2026
+
+**Noise models released: `alma@2` to `alma@8`**
+
+- `alma@2`, validated on 70 real windows (#551); `alma@3`, per-band
+  efficiency (#552, #558); `alma@4`, the TDM correlator efficiency and the
+  in-scan phase fitted in time (#559, #560, #562); `alma@5`, refit on 127
+  windows with bands 8 to 10 (#582); `alma@6`, the 7 m array's efficiency
+  refit on 148 windows (#588); `alma@7`, with the wind, the instrument's own
+  non-closing error and each antenna's own noise level (#595, #609, #611);
+  `alma@8`, with gain and baseline errors taken from bright-continuum windows
+  (#619, #623).
+- New noise components and physics: per-dish in-scan phase (#579), arrays of
+  two dish sizes (#580), a frozen-flow phase screen (#589), instrumental
+  baseline errors (#590), band 1's residual bandpass ripple (#591), a
+  receiver temperature that changes with frequency (#612, #613), noise
+  component groups (#630).
+- Validation made faithful to each real window: its array (#536), its
+  channels, antennas, baselines and integration time (#554, #566, #583), the
+  whole time on source (#555), the jackknife of the continuum (#599), a
+  band's median against its own uncertainty (#614), no simulated line and no
+  diverged cubes (#615, #567).
+- `noise extract` measures the total-power dishes an array correlates (#584),
+  weighs flags by integration time (#587) and writes a report explaining
+  every quantity (#594, #597).
+
+**Imaging**
+
+- Each execution block observes on a track of its own (#538).
+- MSs and images are written into the delivery tree's member folders (#593);
+  `products download` brings each primary-beam-corrected image's primary beam
+  and writes the image before correction (#592).
+- `--pipeline-line-free` leaves ALMA's `cont.dat` line channels out of the
+  continuum fit (#610).
+- Imaging parameters from the delivered images' FITS headers (#598); cubes on
+  the delivered grid and beam, and the simulation of a clean model (#630).
+- The continuum of all the windows of a field imaged together (#620), cleaned
+  to the mfs image's limits (#622); member-level images labelled LSRK (#621).
+- A simulated window self-calibrated as its real one was (#617).
+
+**Tools**
+
+- `almasim mcp`: the commands as an AI assistant's tools (#616); the project
+  handbook `.claude/CLAUDE.md` (#618).
+- The shared install keeps its Python under its own prefix (#608).
+
+## October 2026
+
+**MADIV-16: deeper cleaning and what it leaves (17 to 19 October)**
+
+- Auto-masking by default, wider compact-array images, a continuum restart
+  and the cube line mask (#259); cubes keep dirty, image, model, psf and
+  residual (#246).
+- Self-calibration with CASA before imaging, `--selfcal` (#260), and what it
+  removed kept as products, `--noise-products` (#265).
+- Continuum subtraction in the visibilities, `--uv-contsub` (#261).
+- `image clean-quality`: residual statistics and moment maps (#263).
+- Primary-beam correction (#266).
+
+**MADIV-28: one implementation of everything (19 to 21 October)**
+
+- A regression gate: golden runs of the whole chain in CI, on a fixture and
+  through Slurm in a container, with versioned baselines (#272 to #275).
+- The code base de-duplicated and split into packages: one WSClean command
+  builder (#350), one primary beam (#317, #356), one channel grid (#369), one
+  seed for every random draw (#381), one sky-model registry and contract
+  (#333, #336), one way to open MS tables (#367), services for the archive
+  stages and the imaging planner (#379, #380), a `cli/` package with a
+  generated reference (#377, #387), and the test tree following `src` (#394).
+- Fixes found on the way: visibility prediction (#280, #388), the
+  python-casacore MS backend (#284), hour-angle tracks (#347), simulated MSs
+  with the target intent, dish sizes and XX/YY (#382).
+
+**The web console and runs on a cluster (21 October)**
+
+- Run folders with manifests, a job wrapper, site and user profiles,
+  `almasim doctor`, a Slurm executor, a command policy, `almasim submit` and
+  `almasim jobs`, and pipelines of runs that wait for runs (#413 to #420).
+- `almasim serve`: the console's API (commands, jobs with live events, files,
+  cluster) and its pages (jobs, run, archive, imaging, simulation, products
+  viewer, home, settings), shared runs and the team view (#421 to #440).
+- A shared install with `almasim update-shared` (#443, #461), and the Open
+  OnDemand app (#456 to #458).
+
+**A noise model measured on real data (22 to 30 October)**
+
+- Simulated visibilities carry ALMA's calibration residuals and correlated
+  noise (#462); noise follows Tsys across a window (#472); per-antenna ripple
+  and per-baseline errors (#473, #474); radiometer noise per visibility
+  (#475); channels at the archive's resolution (#476); a member observed in
+  execution blocks, each with its share of the antennas (#477 to #479); the
+  two hands' independent noise (#480); receiver temperatures and efficiency
+  calibrated on ALMA's Tsys (#481).
+- The noise model as versioned data made of selectable components (#482 to
+  #484), and its pipeline: `noise extract` (#485), `aggregate` (#487),
+  `validate` and `compare` (#488), `fit` (#490), `promote` (#489), `windows`
+  (#508).
+- Noise models in the console: the team's own models in a site folder (#509),
+  chosen on the Simulate page (#510), built, checked and released from the
+  Noise models page (#511, #512).
+- Tsys from the ALMA Technical Handbook's equations (#528); each window's own
+  PWV (#529).
+
+**Simulation and the archive (28 to 31 October)**
+
+- External sky-model cubes simulated on their own grid (#497);
+  `--background-mode` (#496); `--ms-export` writes the simulated
+  MeasurementSet (#514); `--row-idx` simulates exactly that metadata row
+  (#460); martini 3 for TNG sources (#470).
+- Calibration skips execution blocks ALMA delivered without calibration
+  (#499); single files downloaded from inside the product tars (#530);
+  calibrated MSs in the ALMA delivery tree with its index (#531).
+- Provenance in every imaging FITS header (#533); a member imaged from all
+  its execution blocks, `--by-member` (#535).
+
+## Earlier
+
+- July and August 2026: lint and download fixes, security bumps (#194, #218).
+- March to May 2026: the refactor into services shared by the CLI and the
+  API (#112, #113, #114, #177, #180), batch cleaning from the command line
+  (#160), degridding (#176), the Dask Slurm backend (#178), calibration runs
+  from the CLI (#179).
+- 2024: the first simulator, its local and parallel runs and its interface.
