@@ -53,6 +53,7 @@ __all__ = [
     "ContBlock",
     "WindowFrequencies",
     "cont_dat_log",
+    "pipeline_lines_alone",
     "find_cont_dat",
     "line_mask",
     "match_window",
@@ -367,9 +368,22 @@ def without_pipeline_lines(
     return line_free & ~pipeline_line, {"cont_dat": note, "cont_dat_line_channels": added}
 
 
+def pipeline_lines_alone(usable: np.ndarray, pipeline_line: np.ndarray) -> np.ndarray | None:
+    """The usable channels the pipeline calls continuum, whatever ALMASim's own
+    search says; None when ``pipeline_line`` is not of the window's channels."""
+    if pipeline_line.size != usable.size:
+        return None
+    return usable & ~pipeline_line
+
+
 def cont_dat_log(result: Mapping[str, object]) -> str:
     """What cont.dat did, for the task log, from a result carrying ``cont_dat``."""
     note = str(result["cont_dat"])
     if note.startswith("not used:"):
         return f"cont.dat {note}"
+    if result.get("cont_dat_alone"):
+        return (
+            f"cont.dat ({note}) gives the {result['cont_dat_line_channels']} line channels "
+            f"alone: {result['cont_dat_alone']}"
+        )
     return f"cont.dat ({note}) adds {result['cont_dat_line_channels']} line channels"

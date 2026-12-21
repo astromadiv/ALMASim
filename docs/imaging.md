@@ -341,7 +341,11 @@ lists every option.
   direction and the median time of its rows. A window marked `ALL` is all
   continuum and one marked `NONE` all line. The task log says how many line
   channels `cont.dat` adds, and its "lines in channels" lists both sets
-  together. When `cont.dat` cannot be used (no index, member, tarball,
+  together. A window that leaves too few line-free channels that way (under
+  a fifth of its usable ones) and enough with `cont.dat`'s line channels
+  alone is fitted over `cont.dat`'s continuum ranges, the ones the
+  pipeline's own subtraction used, and the task log says so ("gives the
+  line channels alone"). When `cont.dat` cannot be used (no index, member, tarball,
   `cont.dat` or matching window) the log says why and the task goes on with
   ALMASim's own line channels.
 - `--selfcal` self-calibrates each window with CASA `gaincal` before imaging
@@ -543,6 +547,10 @@ the one that was imaged is the window. For each one, in `OUTPUT/SPW-<n>_<field>/
 1. *The sky model*, `<stem>.skymodel.fits`: the cube's clean model, which holds
    the lines, plus the continuum image's clean model in every channel, in
    Jy/pixel. It is the sky as the antennas saw it, under the primary beam.
+   Where the real cube keeps the continuum, both models come from the same
+   visibilities, and the cube's gives only its departure from its own mean
+   over the channels: each pixel's mean over the channels is then the
+   continuum image's model, and no flux is counted twice.
 2. *The simulated MS*: `almasim simulation --visibilities-only
    --apparent-input` observes that cube with the member's row of `--metadata`
    and the `--noise-model` ([Simulation Workflow](simulation.md)). A clean
@@ -588,6 +596,10 @@ The products are then named after the delivered images
 | The continuum of a field's windows together | `<member>.<field>_sci.spw<list>.cont.I.fits` |
 | A window's cube that keeps its continuum | `<stem>.cube.I.fits` |
 | A simulated window's products | the same with `.sim` after `.I`: `<stem>.cube.I.sim.contsub.fits` |
+
+The `<list>` of a continuum of the windows together names the windows the image
+was made of: a window left out of it (too few line-free channels) is not in
+its name.
 
 `<stem>` is the delivered image's name up to its kind, such as
 `member.uid___A001_X3621_X1f5d.HD_163296_sci.spw25`. Where the member's
