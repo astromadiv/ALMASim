@@ -62,9 +62,14 @@ data folder, `~/almasim_outputs/data` unless `--destination` names another
 read the same folder by default. Each raw and calibrated
 MeasurementSet goes into its member folder of the delivery tree in the
 destination (see [The delivery tree](#the-delivery-tree));
-`--archive-output-root` puts them in `raw_ms/` and `calibrated_ms/` of a folder
-of their own instead. Each stage can also run on its own: `almasim
-visibilities extract`, `unpack` and `calibrate`. See
+`--archive-output-root` puts them in `raw_ms/working/` and `calibrated_ms/` of
+a folder of their own instead. Each stage can also run on its own: `almasim
+visibilities extract`, `unpack` and `calibrate`. `visibilities extract`
+searches its folder for `.tar`, `.tgz` and `.tar.gz` archives and leaves those
+of a member's `calibration/` folder (flag versions, calibration tables) as
+they are, since calibration reads them as archives. `almasim predict` takes
+one MeasurementSet, `*.ms` or `*.ms.split.cal`, or a folder searched for
+both, and refuses a folder that holds none. See
 [`almasim products download`](cli.md#almasim-products-download) for every
 option.
 

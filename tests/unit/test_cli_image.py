@@ -1954,3 +1954,19 @@ def test_image_from_ms_defaults_are_the_round_trips_options():
     assert defaults["header_beam"] is True and defaults["overwrite_outputs"] is True
     assert defaults["header_channels"] is True
     assert defaults["uv_contsub"] is None and defaults["alma_selfcal"] is None
+
+
+def test_predict_takes_calibrated_measurement_sets(tmp_path):
+    """``*.ms.split.cal`` is an input as ``*.ms`` is; a folder without any is refused."""
+    calibrated = tmp_path / "member" / "calibrated" / "uid___A002_X9_X1.ms.split.cal"
+    simulated = tmp_path / "sim.ms"
+    for ms in (calibrated, simulated):
+        ms.mkdir(parents=True)
+    (calibrated / "ANTENNA").mkdir()  # a table of the MS, not an MS
+
+    assert cli_image._iter_ms_inputs(calibrated) == [calibrated]
+    assert cli_image._iter_ms_inputs(tmp_path) == [calibrated, simulated]
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    with pytest.raises(typer.BadParameter, match="No MeasurementSet"):
+        cli_image._iter_ms_inputs(empty)
