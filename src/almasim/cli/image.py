@@ -821,6 +821,7 @@ class ImageFromMsOptions:
     by_member: bool
     aggregate_continuum: bool = False
     aggregate_line_free: bool = True
+    aggregate_only: bool = False
     header_beam: bool = False
     header_channels: bool = False
     alma_selfcal: bool | None = None
@@ -1400,6 +1401,16 @@ def image_from_ms(
         ),
         rich_help_panel="Imaging",
     ),
+    aggregate_only: bool = typer.Option(
+        False,
+        "--aggregate-only/--aggregate-and-windows",
+        help=(
+            "With --aggregate-continuum, make only the image of the windows together, "
+            "not each window's own images. Rows of the CSV that share an aggregate_group "
+            "are imaged together whatever MS each is of, in CONT_<group>."
+        ),
+        rich_help_panel="Imaging",
+    ),
     header_beam: bool = typer.Option(
         True,
         "--header-beam/--fitted-beam",
@@ -1516,6 +1527,7 @@ def _image_from_ms_options(o: ImageFromMsOptions) -> tuple[ImagingOptions, ExecO
         pbcor=o.pbcor,
         aggregate_continuum=o.aggregate_continuum,
         aggregate_line_free=o.aggregate_line_free,
+        aggregate_only=o.aggregate_only,
         selfcal=SelfcalOptions(
             solints=tuple(part.strip() for part in o.selfcal.split(",") if part.strip()),
             min_snr=o.selfcal_min_snr,
@@ -1588,6 +1600,7 @@ def _image_from_ms_tasks(o: ImageFromMsOptions, imaging: ImagingOptions) -> list
         join_channels=o.join_channels,
         ous_index_csv=o.ous_index,
         aggregate_continuum=imaging.aggregate_continuum,
+        aggregate_only=imaging.aggregate_only,
         header_beam=o.header_beam,
         header_channels=o.header_channels,
         alma_selfcal=bool(o.alma_selfcal),
@@ -1887,6 +1900,7 @@ def image_set(
         by_member=False,
         aggregate_continuum=False,
         aggregate_line_free=True,
+        aggregate_only=False,
         header_beam=False,
         header_channels=False,
         alma_selfcal=False,

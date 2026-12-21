@@ -169,6 +169,7 @@ def run_aggregate_continuum_task(  # noqa: C901
     fit_order: int | None = None,
     pipeline_line_free: bool = False,
     ous_index: str | None = None,
+    line_channels: str | None = None,
     selfcal_solints: Sequence[str] | None = None,
     selfcal_min_snr: float = 20.0,
     casa_data: str | None = None,
@@ -193,7 +194,9 @@ def run_aggregate_continuum_task(  # noqa: C901
     fitted to its visibilities over its line-free channels
     (``subtract_uv_continuum``). With the fit, the joint image is made from
     the fitted continua, so the windows' lines stay out of it, and a window
-    whose fit is skipped (too few line-free channels) is left out. Without
+    whose fit is skipped (too few line-free channels) is left out. A window's
+    own ``line_channels``, or else the task's (as ``--line-channels``), are the
+    line channels of its fit, which then searches for none. Without
     it, every channel of every window is imaged. The other keyword arguments
     of a window task are accepted and ignored (cubes, noise products).
 
@@ -314,6 +317,7 @@ def run_aggregate_continuum_task(  # noqa: C901
                             log_path=log_path,
                             pipeline_ms=pipeline_ms,
                             ous_index=ous_index,
+                            line_channels=window.get("line_channels") or line_channels,
                         )
                     except Exception as exc:
                         raise task.fail(

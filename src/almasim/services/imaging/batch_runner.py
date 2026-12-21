@@ -111,6 +111,8 @@ def _task_call(
         "selfcal": task.selfcal,
         "rest_frequency_hz": task.rest_frequency_hz,
         **common,
+        # A row's own line channels come before the run's.
+        **({"line_channels": task.line_channels} if task.line_channels else {}),
     }
 
 

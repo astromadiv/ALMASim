@@ -116,6 +116,137 @@ def test_the_sky_model_is_the_lines_plus_the_continuum_in_every_channel(tmp_path
 
 
 @pytest.mark.unit
+def test_a_cube_that_keeps_the_continuum_gives_the_sky_only_its_departure_from_its_mean(tmp_path):
+    task = _task(tmp_path, log=KEPT)
+    # The cube's own clean reached part of the continuum, in every channel.
+    cube = fits.getdata(task / trip.CUBE_MODEL)
+    cube[0, :, 1, 1] = 0.25
+    fits.writeto(task / trip.CUBE_MODEL, cube, overwrite=True)
+
+    said = trip.write_sky_model(task, tmp_path / "out" / "sky.fits")
+
+    sky = fits.getdata(tmp_path / "out" / "sky.fits")
+    np.testing.assert_allclose(sky[0, :, 1, 1], 0.5, err_msg="the continuum, counted once")
+    np.testing.assert_allclose(sky[0, :, 2, 2], [-2 / 3, 4 / 3, -2 / 3], rtol=1e-6)
+    np.testing.assert_allclose(sky.mean(axis=1)[0, 2, 2], 0.0, atol=1e-7)
+    assert "less their mean" in said
+
+
+@pytest.mark.unit
+def test_the_continuum_of_the_windows_together_is_named_after_those_imaged(tmp_path):
+    real = tmp_path / "real"
+    task = _task(real)
+    cont = task.with_name("CONT_NGC_1")
+    cont.mkdir()
+    (cont / "wsclean-image.fits").write_text("x")
+    assert trip.aggregate_windows(cont) == set(), "no log"
+    cont.with_name("CONT_NGC_1.log").write_text(
+        "# window 29 left out of the aggregate continuum: only 1 of 9 usable channels are "
+        "line-free\n# aggregate continuum of windows 25, 27 (2 output channel(s), from the "
+        "fitted continua)\n"
+    )
+    assert trip.aggregate_windows(cont) == {25, 27}
+
+    trip.name_products(real, tmp_path / "sim", _parameters((25, 27, 29)))
+
+    assert [p.name for p in (real / "CONT_NGC_1").glob("*.fits")] == [
+        "member.uid___A001_X1_X3.NGC_1_sci.spw25_27.cont.I.fits"
+    ]
+
+
+def _real_continuum(real: Path, log: str) -> Path:
+    cont = real / "member.uid___A001_X1_X3" / "CONT_NGC_1"
+    cont.mkdir(parents=True)
+    (cont / "wsclean-image.fits").write_text("x")
+    cont.with_name("CONT_NGC_1.log").write_text(log)
+    cont.with_name("CONT_NGC_1.done").write_text("{}")
+    return cont
+
+
+TOGETHER = (
+    "# window 25: continuum fitted (order 1) over 2 of 3 channels, lines in channels 0~0\n"
+    "# window 27: continuum fitted (order 1) over 2 of 3 channels, lines in channels 2~2\n"
+    "# window 29 left out of the aggregate continuum: only 0 of 3 usable channels are "
+    "line-free\n"
+    "# aggregate continuum of windows 25, 27 (2 output channel(s), from the fitted continua)\n"
+)
+
+
+@pytest.mark.unit
+def test_the_simulated_windows_are_imaged_together_as_the_real_ones_were(tmp_path):
+    real, sim = tmp_path / "real", tmp_path / "sim"
+    _task(real, 25)
+    _task(real, 27, log=KEPT)
+    _task(real, 29)
+    cont = _real_continuum(real, TOGETHER)
+    parameters = _parameters((25, 27, 29))
+    windows = trip.member_windows(real, parameters)
+    options = _options(tmp_path, cores=12, wsclean_bin=Path("/opt/wsclean"))
+    assert trip.aggregate_line_channels(cont) == {25: "0~0", 27: "2~2"}
+
+    early = trip.run_continuum(cont, windows, sim, options, run=_fake_run([]))
+    assert early.state == "skipped" and "[25, 27]" in early.detail, "nothing simulated yet"
+
+    calls: list[list[str]] = []
+
+    def run(command, log, timeout):
+        if "--aggregate-only" in command:
+            calls.append(list(command))
+            task = Path(command[4]) / "CONT_NGC_1"
+            task.mkdir(parents=True)
+            (task / "wsclean-image.fits").write_text("x")
+            task.with_name("CONT_NGC_1.log").write_text("# imaged\n")
+            task.with_name("CONT_NGC_1.done").write_text("{}")
+            return 0
+        return _fake_run([])(command, log, timeout)
+
+    results = trip.run_member(real, sim, parameters, options, run=run)
+
+    assert [(r.name, r.state) for r in results] == [
+        ("SPW-25_NGC_1", "done"),
+        ("SPW-27_NGC_1", "done"),
+        ("SPW-29_NGC_1", "done"),
+        ("CONT_NGC_1", "done"),
+    ]
+    (command,) = calls
+    folder = sim / "CONT_NGC_1"
+    assert command[1:5] == [
+        "image",
+        "image-from-ms",
+        str(folder / "sim_parameters.csv"),
+        str(folder / "clean"),
+    ]
+    assert {"--aggregate-continuum", "--aggregate-only", "--pbcor", "--header-beam"} <= set(command)
+    rows = pd.read_csv(folder / "sim_parameters.csv")
+    assert len(rows) == 2, "the window the real image left out is left out"
+    assert list(rows["aggregate_group"]) == ["NGC_1", "NGC_1"]
+    # window 25: its own task's fit; window 27 keeps its continuum there: the aggregate's fit
+    assert list(rows["line_channels"]) == ["1~1", "2~2"]
+    again = trip.run_continuum(cont, windows, sim, options, run=run)
+    assert again.state == "skipped" and "remove it to redo" in again.detail
+
+    trip.name_products(real, sim, parameters)
+
+    name = "member.uid___A001_X1_X3.NGC_1_sci.spw25_27.cont.I"
+    assert (real / "CONT_NGC_1" / f"{name}.fits").is_file()
+    assert (folder / f"{name}.sim.fits").is_file() and (folder / "clean.done").is_file()
+    assert not (folder / "clean").exists()
+
+
+@pytest.mark.unit
+def test_a_field_without_a_real_continuum_of_several_windows_gets_no_simulated_one(tmp_path):
+    real, sim = tmp_path / "real", tmp_path / "sim"
+    _task(real, 25)
+    cont = _real_continuum(real, "# imaged\n")
+    windows = trip.member_windows(real, _parameters())
+
+    result = trip.run_continuum(cont, windows, sim, _options(tmp_path), run=_fake_run([]))
+
+    assert result.state == "skipped" and "two or more windows" in result.detail
+    assert not (sim / "CONT_NGC_1").exists()
+
+
+@pytest.mark.unit
 def test_a_product_is_found_under_the_name_it_was_given(tmp_path):
     task = _task(tmp_path)
     (task / trip.CUBE_MODEL).rename(task / f"{STEM}.cube.I.contsub.model.fits")
