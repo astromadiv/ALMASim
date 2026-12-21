@@ -3,9 +3,10 @@
 This page describes the Slurm-backed Dask cluster helper in
 [`src/almasim/scheduling/cluster.py`](../src/almasim/scheduling/cluster.py).
 The `slurm` compute backend (`SlurmBackend`, see [Compute Backends](compute.md))
-is built on it, and so is every command that takes `--backend slurm`:
-`products download`, `visibilities extract`/`unpack`/`calibrate`,
-`image image-from-ms`, `predict` and `noise extract`/`fit`/`validate`.
+is built on it, and so is every command that takes `--backend slurm`
+(`products download`, `visibilities extract`/`unpack`/`calibrate`,
+`image image-from-ms` and `noise extract`/`fit`/`validate`), and `predict`
+with `--use-slurm`.
 
 To run a whole `almasim` command as one Slurm batch job instead, use
 `almasim submit` or the [web console](console.md); see

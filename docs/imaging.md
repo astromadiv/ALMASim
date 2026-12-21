@@ -11,11 +11,17 @@ Imaging code lives in [`src/almasim/services/imaging`](../src/almasim/services/i
 |---|---|
 | `reconstruction/` | the in-memory image products of a simulation: Wiener deconvolution and preview, TP/INT merging, cube regridding |
 | `ms_geometry.py` | `compute_imaging_parameters`: the WSClean geometry of every (spectral window, field) of an MS |
+| `image_headers.py` | the delivered images' headers and the imaging parameters read from them (`fetch-headers`, `parse-headers`) |
 | `wsclean_plan.py`, `wsclean/` | WSClean command lines, the cube channel plan, the per-task run |
+| `options.py`, `products.py` | the options of a run and the combinations it refuses; the products' file and column names |
 | `member_plan.py` | a member's parameter rows merged per window and field, for `--by-member` |
 | `batch_runner.py`, `task.py`, `markers.py` | running the tasks on `sync` or `slurm`, their `.done`/`.failed`/`.log` files |
 | `ms/` | the single-window MS each task images, and a member's combined one |
-| `uv_contsub.py`, `selfcal/`, `primary_beam.py` | visibility-plane continuum subtraction, self-calibration, primary-beam correction |
+| `cube.py` | the channel images stacked into cubes, and the cube's line mask |
+| `uv_contsub.py`, `continuum.py` | the continuum fitted to the visibilities and subtracted, the line-channel search, the image-plane subtraction |
+| `selfcal/`, `primary_beam.py` | self-calibration (ALMASim's own and the replay of ALMA's), primary-beam correction |
+| `aggregate.py` | the continuum image of a field's windows together |
+| `round_trip.py` | a member's round trip through the simulator, and its products' names |
 | `cont_dat.py` | the ALMA pipeline's line channels (`cont.dat`) for `--pipeline-line-free` |
 | `provenance.py` | the OUSs, execution blocks and WSClean commands in every product's FITS header |
 | `quality/` | the cleaning-quality statistics and moment maps of `image clean-quality` |
@@ -59,7 +65,25 @@ web console's *Products* page. For each spectral channel it returns:
 `almasim preview wiener <dirty> <beam> <output_dir>` writes
 `wiener-model.fits`, `wiener-restored.fits` and `wiener-residual.fits`.
 
-The iterative Högbom `clean_deconvolve_cube` was retired (MADIV-28 T5.12).
+## Integrated preview
+
+`almasim preview integrate <product> <output.fits>` collapses a product along
+its spectral axis into one 2D FITS image, the map the console's *Products*
+page shows. The product is a FITS file (`.fits`, `.fit`, `.fts`), an `.npz`
+file of a simulation (its model, dirty, clean, beam or visibility cube; the
+first array of a file with none of those names), or a MeasurementSet (a
+`.ms` folder), whose visibilities are gridded on the fly into a dirty
+visibility cube. Any other file, an HDF5 shard included, is refused as an
+unsupported type.
+
+- `--method sum` (the default, a moment-0 style map) or `mean`.
+- `--channel-start` and `--channel-end` bound the channels taken, both
+  included; by default all of them.
+- `--complex-part` chooses what a complex cube shows: `real` (the default),
+  `imag`, `magnitude` or `phase`.
+
+The image's header records the product's name, the method and the channel
+range (`SOURCE`, `METHOD`, `CHANSTRT`, `CHANEND`).
 
 ## Reference imaging of simulations
 
@@ -75,8 +99,9 @@ simulated MS as they do on archive data.
 `almasim image compute-parameters` and `almasim image image-from-ms` turn a
 folder of calibrated MeasurementSets into one WSClean image per science
 spectral window and target field. They follow the same contract as the unpack
-and calibrate stages: every task leaves a marker, a failed task never stops
-the batch, and a rerun resumes from the markers.
+and calibrate stages: every task leaves a marker and a failed task never stops
+the batch. A rerun redoes every task; with `--skip-done` it resumes from the
+markers.
 
 ```bash
 # 1. one CSV row per (MS, science spectral window, target field)
@@ -106,8 +131,11 @@ skipped when the folder holds such markers, and an MS that cannot be read is
 listed in `<csv>.failed.tsv` while the scan continues (`--fail-fast` aborts
 instead).
 
-**image-from-ms** runs one WSClean per CSV row, each in its own subprocess on
-a worker, writing to `<output>/<ms stem>/SPW-<n>_FIELD-<f>/wsclean-*.fits`
+**image-from-ms** runs one task per CSV row, each in its own subprocess on
+a worker. A task is several WSClean runs: the continuum's two passes, the
+cube and its line-mask pass with `--cube`, and the images of each
+self-calibration round. Its marker lists them all (`commands`), and so does
+the `HISTORY` of its images. It writes to `<output>/<ms stem>/SPW-<n>_FIELD-<f>/wsclean-*.fits`
 (`SPW-<n>/` for a row without a single field). When `<output>` is the root of
 an ALMA delivery tree (it holds `ous_index.csv`), the task goes into the
 member folder of the MS's execution block instead,
@@ -125,8 +153,8 @@ leaves:
 A rerun redoes every task (`--overwrite-outputs`, the default). With
 `--skip-done`, tasks with a `.done` marker are skipped and everything else is
 retried, which resumes an interrupted run, and `--skip-existing` also
-trusts a `wsclean-image.fits` produced before markers existed (and writes its
-marker). Failed tasks are listed at the end and the command exits 1 once every
+accepts the `wsclean-image.fits` of a continuum-only task that has no marker
+(and writes its marker). Failed tasks are listed at the end and the command exits 1 once every
 task has been attempted; `--fail-fast` stops at the first failure instead. If
 a worker dies with its task (walltime, node failure), the driver writes the
 `.failed` marker itself, so the accounting stays complete: the work remaining
@@ -142,6 +170,39 @@ the CSV has that column, and `-mem` set to its share of the node
 `OPENBLAS_NUM_THREADS=1`, since WSClean refuses to start otherwise when linked
 against a threaded OpenBLAS. `--backend sync` runs the tasks one at a time in
 the current process, which is handy for a smoke test on one MS.
+
+- `--max-weight` (10000; 0 keeps every row) leaves the rows whose `WEIGHT`
+  is above it out of the single-window MS: rows the pipeline flagged and
+  that were never flagged again carry weights of 1e5 and more. The task log
+  gives the share dropped.
+- `--task-retries` (3) runs again a WSClean that died by a signal; any other
+  failure fails the task at once.
+- `--scratch-dir` holds WSClean's reordered visibilities, in a folder per
+  task removed when it ends; by default they go in the task's own folder.
+- `--update-model` (off) has WSClean write the clean model into the MS's
+  `MODEL_DATA` (`-update-model-required`).
+
+**The image grid.** For a row without a delivered image, the image side is
+the field of view times `--fov-fraction` (1.5), the cell is the synthesized
+beam over `--beam-sampling` (8), and every image is at least
+`--min-beams-across` (32) beams wide (0: no minimum).
+
+**Clean parameters.** WSClean cleans Stokes I (`-pol I`) with `-mgain 0.85`
+and writes the PSF (`-make-psf`). The weighting is Briggs 0.5 and `-niter`
+100000 for a row without a delivered image. `--auto-mask` (3) cleans to that
+many sigma everywhere, then inside the mask it found down to
+`--auto-threshold` (1 sigma); the mask level must be above the threshold,
+and 0 turns either off. `--multiscale` (off) cleans with WSClean's
+multi-scale algorithm.
+
+**The continuum's two passes.** With `--continuum-restart` (the default,
+with `--single-window-ms`) the continuum is cleaned twice. The first pass
+writes its model into the task's copy of the MS (`MODEL_DATA`); the second
+(`-continue`) starts from the true residual and builds its mask at the true
+noise, so the parts of a bright source the first mask missed, built while
+the source's sidelobes inflated the noise, are cleaned too. The windows'
+self-calibration images and the aggregate continuum are cleaned the same
+way.
 
 ### Imaging on the grid of the pipeline's images
 
@@ -205,6 +266,8 @@ The archive is asked once per member for its list of images.
   scan (`--fail-fast` stops at the first unreadable MS instead).
 - `--output <folder>` writes to `<folder>/<member>/` instead of the members'
   own folders. MSs outside a delivery tree need it.
+- `--include` and `--exclude` (globs, repeatable) pick or drop image files
+  by name, such as `--include '*_sci.*.pbcor.fits'`.
 
 **image-from-ms** given a folder in place of a parameter CSV reads the
 per-image CSVs under it: every member's in a delivery tree, one member's in
@@ -294,7 +357,10 @@ window with no delivered image is imaged as from a `compute-parameters` CSV:
   cover, edge to edge, is left out, and the task's log names the channels
   made. A row whose cube is not in LSRK, or whose header lacks the frequency
   axis, takes the window's own channels, as `--window-channels` does for
-  every row.
+  every row. So does a window whose delivered channels are narrower than the
+  execution blocks' own (`mstransform` does not regrid onto narrower
+  channels) or lie outside where the blocks overlap, and the task's log says
+  so.
 
 `--fov-fraction`, `--beam-sampling` and `--min-beams-across` do not change a
 row that has `image_n_pixels` and `image_cell_arcsec`.
@@ -310,23 +376,57 @@ lists every option.
   `--spectral-sampling`, `--velocity-resolution` and `--max-cube-gb`;
   `--plan-only` prints the channel plan and the projected volume without
   imaging. `--cube-products` chooses which of image, residual, psf, model and
-  dirty to keep. The cube run lets WSClean reorder the visibilities, which
+  dirty to keep (`image` is always among them; without `dirty` WSClean gets
+  `-no-dirty`). The cube run lets WSClean reorder the visibilities, which
   keeps three files open per channel; `almasim` raises its soft open-file
   limit to the hard one at start-up, and every job it submits inherits that.
-- `--uv-contsub` subtracts the continuum from the visibilities (CASA
-  `uvcontsub`) before imaging. It is on by default for every cube made from
-  single-window copies; `--no-uv-contsub` keeps the continuum in the cube,
-  and `--contsub` writes an image-plane continuum-subtracted cube instead. It finds the line channels on the
-  source spectrum (every row's visibilities averaged per channel) and fits
-  the continuum over the others; the task log's "lines in channels" lists
-  them.
+  WSClean writes one image per channel: they are stacked into one cube per
+  product on a regular frequency axis and removed, with WSClean's own
+  `wsclean-cube-MFS-*` images. A cube carries a CASA-style `BEAMS` table, one
+  beam per channel (`CASAMBM = T`), and the middle channel's beam in its
+  primary header. `--join-channels` (off) finds the clean components on the
+  sum of the channels. `--no-continuum --cube` adds cubes beside continuum
+  images already made.
+- `--cube-line-mask` (the default, with `--cube` and `--single-window-ms`)
+  cleans the cube a second time inside a mask made from the first pass. A
+  channel's own `-auto-mask` sees that channel alone, so the faint parts of
+  a line, under 3 sigma in every channel and clear in their sum, are left by
+  the first pass. The channel images are summed, the sum is kept where it is
+  above 3 times its robust noise (1.4826 × MAD) and grown by one beam, and
+  the mask is written as `wsclean-cube-linemask.fits`. The second pass
+  (`-continue`, with `-fits-mask` in place of `-auto-mask`) cleans inside it
+  from the first pass's model, to the same threshold; a channel model with
+  no data (NaN) is zeroed first. The task log gives the mask's pixel count,
+  or says that nothing is above 3 sigma and the cube has one pass. It takes
+  about twice the cube's time; `--no-cube-line-mask` leaves it out.
+- `--uv-contsub` subtracts the continuum from the visibilities before
+  imaging, as CASA `uvcontsub` does: ALMASim's own fit, on the task's copy of
+  the MS, with python-casacore and no CASA. It is on by default for every
+  cube made from single-window copies; `--no-uv-contsub` keeps the continuum
+  in the cube. It finds the line channels on the source spectrum (every
+  row's visibilities averaged per channel): a polynomial is fitted, its
+  residual smoothed over 1, 4, 16 and 64 channels, a channel above 3 sigma
+  at any of those widths is line, and each line is widened by 1 % of the
+  channels (at least 2). Each visibility then gets a polynomial of order
+  `--contsub-order` over the other channels. The fit is written to the copy
+  as `CONTINUUM_DATA` and the data minus it as `LINE_DATA`: the continuum
+  image is made from the first and the cube from the second. The task log's
+  "lines in channels" lists the line channels. Where fewer than a fifth of
+  the usable channels are line-free nothing is subtracted: the cube keeps
+  its continuum, and the log says "continuum NOT subtracted".
+- `--contsub` subtracts the continuum in the image plane instead: a
+  polynomial per pixel of the cube, with 3 sigma clipping, written as
+  `wsclean-cube-image.contsub.fits` beside the cube. It does not go with
+  `--uv-contsub`.
 - `--line-channels 0~34;129~203` gives the fit of `--uv-contsub` its line
   channels, as ranges of the window's channels (`none`: no line): every other
   usable channel is line-free and no line is searched for, on the spectrum or
-  in `cont.dat`. It applies to every task of the run. With the ranges a task
+  in `cont.dat`. It needs `--uv-contsub` and does not go with
+  `--pipeline-line-free`. It applies to every task of the run. With the ranges a task
   log's "lines in channels" lists, a second MS of a window (a simulation of
   it) gets the fit the first one had.
-- `--pipeline-line-free` (off by default) also leaves out of the line-free
+- `--pipeline-line-free` (off by default; it needs `--uv-contsub`,
+  `--selfcal` or `--aggregate-continuum`) also leaves out of the line-free
   channels of `--uv-contsub` and `--selfcal` the channels the ALMA pipeline
   calls line: a channel is line-free only when both ALMASim and the
   pipeline's `cont.dat` call it continuum. The `cont.dat` comes from the
@@ -351,12 +451,27 @@ lists every option.
 - `--selfcal` self-calibrates each window with CASA `gaincal` before imaging
   (its own solutions; `--alma-selfcal` applies the ALMA pipeline's instead,
   [below](#the-alma-pipelines-self-calibration)),
-  one round per solution interval (e.g. `inf,30s,ap:inf`). A round is kept
-  only if the continuum S/N rises. With `--noise-products` (the default) it
-  also keeps what self-calibration removed and the gain tables.
+  one round per solution interval (e.g. `inf,30s,ap:inf`: two phase rounds,
+  then an amplitude-and-phase one, which needs a phase round before it). A
+  round is kept only if the continuum S/N rises, and a window whose first
+  image is under `--selfcal-min-snr` (20) is not self-calibrated. It needs
+  the continuum and `--single-window-ms`; CASA logs to `casa-selfcal.log` in
+  the task folder. With `--noise-products` (the default) it also keeps what
+  self-calibration removed, `wsclean[-cube]-selfcal-correction.fits`, the
+  residual with it added back, `wsclean[-cube]-residual-total.fits`, and the
+  gain tables kept, `selfcal_gains/phase.cal` and `amplitude.cal`, each with
+  a `.csv` copy.
 - `--pbcor` writes the primary beam (`wsclean[-cube]-pb.fits`, CASA's ALMA
   Airy model) and the corrected images (`wsclean[-cube]-image.pbcor.fits`).
-  `almasim image pb-correct` adds them to an existing run.
+  The beam is the Airy pattern of a 10.7 m aperture with a 0.75 m blockage
+  for the 12 m dishes, and of 6.25 m and 0.75 m for the 7 m ones (the dish
+  is read from the row's field of view), computed at each channel's
+  frequency and centred on the image's reference pixel. The corrected image
+  is blank where the response is under 0.2, and its header names the model,
+  the dish and the cut (`PBMODEL`, `PBDISH`, `PBCUTOFF`).
+  `almasim image pb-correct` adds them to an existing run (`--cutoff` sets
+  the cut): it corrects the tasks that have a `.done` marker and exits 1
+  when one fails or none was corrected.
 
 ### One continuum image of all the windows
 
@@ -521,7 +636,13 @@ tables, `apply.json` (each block's tables, `interp`, `spwmap` and `applymode`
 per field) and `alma-selfcal.log`. A member already replayed is skipped
 (`--overwrite` replays it again), and one whose log has no `hif_selfcal`
 stage has nothing to replay. A block the pipeline did not apply tables to is
-listed in `apply.json`'s `not_applied`.
+listed in `apply.json`'s `not_applied`. `--member` (repeatable) replays only
+the members named. A member that lacks a calibrated MS of one of its
+execution blocks is skipped. A replay may take `--timeout` seconds (86400)
+and works in `alma-selfcal/work`, removed when it ends unless `--keep-work`.
+The CASA runtime data are in `--casa-data-root` (by default `.casa-data`
+under `--output` or the tree's root, downloaded once). The command exits 1
+when a member's replay fails; the others still run.
 
 With `--by-member`, `image-from-ms` applies a member's tables
 (`--alma-selfcal`, the default; `--no-alma-selfcal` leaves them out)
@@ -587,6 +708,14 @@ continuum. The image takes the spectral frame (`SPECSYS`) of the real one.
 The log is `OUTPUT/CONT_<field>.log`; a `CONT_<field>` folder that exists is
 left as it is.
 
+The simulation takes `--seed` (0). The simulated cube is imaged without a
+size limit (`--max-cube-gb 100000`), in the command's own process
+(`--backend sync`), with `--task-memory-gb` (48) for its WSClean. Besides the
+sky model, the simulated MS and the images, a window's folder holds
+`sim_ms_rows.csv` (the simulated MS's parameter rows) and
+`sim_parameters.csv` (those rows with the real window's grid, clean limits
+and beams).
+
 `--parallel` windows run at a time (default 4), each step in a process of its
 own on `--cores` cores (default 16): a job needs `--parallel` × `--cores` cores,
 and the memory of `--parallel` simulations. A window's WSClean is stopped,
@@ -611,11 +740,22 @@ The products are then named after the delivered images
 |---|---|
 | Cube from continuum-subtracted visibilities | `<stem>.cube.I.contsub.fits` |
 | Its primary-beam corrected cube, clean model, residual | `<stem>.cube.I.contsub.pbcor.fits`, `.contsub.model.fits`, `.contsub.residual.fits` |
+| Its PSF, dirty cube, primary beam and line mask | `.contsub.psf.fits`, `.contsub.dirty.fits`, `.contsub.pb.fits`, `.contsub.linemask.fits` |
 | A window's continuum image | `<stem>.mfs.I.fits` |
 | The continuum of a field's windows together | `<member>.<field>_sci.spw<list>.cont.I.fits` |
 | A window's cube that keeps its continuum | `<stem>.cube.I.fits` |
 | A simulated window's products | the same with `.sim` after `.I`: `<stem>.cube.I.sim.contsub.fits` |
 | The continuum of the simulated windows together | `<member>.<field>_sci.spw<list>.cont.I.sim.fits` |
+
+A continuum image's other products take the same endings
+(`<stem>.mfs.I.model.fits`, `.residual.fits`, `.psf.fits`, `.dirty.fits`,
+`.pb.fits`, `.pbcor.fits`). The self-calibration products and the `quality/`
+folder keep their names.
+
+`clean-quality`, `pb-correct` and `image-from-ms --skip-done` find a task by
+WSClean's names (`wsclean-image.fits`, `wsclean-cube-image.fits`): run them
+before the round trip names the products, or keep WSClean's names with
+`--keep-wsclean-names`.
 
 The `<list>` of a continuum of the windows together names the windows the image
 was made of: a window left out of it (too few line-free channels) is not in
@@ -673,9 +813,35 @@ channel; a row without one leaves the card out.
 the clean left in the residuals of each task (in a delivery tree's root, the
 tasks in the members' `images/` folders). It writes `quality.json` per
 task (continuum and cube statistics), moment maps of the line and of the
-residual for cubes (`quality/cube-*.fits`), and a summary CSV
-(`clean-quality.csv`). `almasim.services.imaging.quality` documents each
-statistic. `continuum.diverged` and `cube.diverged` count how many times
+residual for cubes (`quality/cube-*.fits`; `--no-moments` leaves them out),
+and a summary CSV (`clean-quality.csv` in the root, or `--summary`).
+`almasim.services.imaging.quality` documents each statistic.
+
+- **Continuum**, around the brightest pixel of the restored image: `snr`
+  (the peak over the residual noise), `residual_share_1beam` and `_2beam`
+  (the residual within one or two beams of the source over the restored
+  image there), `residual_peak_sigma`, `residual_core_sigma`,
+  `residual_rings_sigma` (the residual's mean in rings out to 5 beams), its
+  symmetric and antisymmetric parts, `model_flux_jy`, `model_components`
+  and `noise_at_mask_creation_ratio` (WSClean's first noise estimate over
+  its last: well above 1, the mask was built while sidelobes inflated the
+  noise).
+- **Cube**, with its channels split into line and line-free (the ranges the
+  task log's "lines in channels" gives, else the source's spectrum):
+  `channel_noise_mjy`, `linefree_residual_sigma` and `_share` (continuum
+  left in the cube), `line_residual_share`, `line_residual_mean_sigma` and
+  `line_residual_peak_sigma` (the residual over the line channels inside
+  the line mask, `wsclean-cube-linemask.fits` or one built the same way),
+  and `model_flux_jy`.
+- **Maps**, in the task's `quality/` folder: `cube-mom0.fits` (Jy/beam
+  km/s), `cube-mom1.fits` (km/s) and `cube-mom8.fits` (the peak, Jy/beam) of
+  the line channels, and the residual's moment 0 over the line channels and
+  over the line-free ones, `cube-residual-line.fits` and
+  `cube-residual-linefree.fits`. A cube with no line channel has only the
+  last.
+- **The summary** has a row per task with the main statistics of both.
+
+`continuum.diverged` and `cube.diverged` count how many times
 WSClean stopped a clean for divergence (from the task's log, over every
 pass): a continuum that diverged holds the diverged model in its restored
 image and residual.

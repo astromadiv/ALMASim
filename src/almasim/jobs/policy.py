@@ -56,6 +56,8 @@ KNOWN_COMMANDS = frozenset(
         "image compute-parameters",
         "image fetch-headers",
         "image parse-headers",
+        "image alma-selfcal",
+        "image round-trip",
         "image image-from-ms",
         "image clean-quality",
         "image pb-correct",
@@ -64,6 +66,7 @@ KNOWN_COMMANDS = frozenset(
         "preview wiener",
         "noise windows",
         "noise extract",
+        "noise report",
         "noise fit",
         "noise aggregate",
         "noise validate",
@@ -92,13 +95,15 @@ _CASA_DATA = frozenset(
         "visibilities unpack",
         "visibilities calibrate",
         "image image-from-ms",
+        "image alma-selfcal",
+        "image round-trip",
         "noise validate",
     }
 )
 _SKIP_CASA_UPDATE = frozenset(
     {"products download", "visibilities unpack", "visibilities calibrate"}
 )
-_WSCLEAN = frozenset({"image image-from-ms", "clean", "noise validate"})
+_WSCLEAN = frozenset({"image image-from-ms", "image round-trip", "clean", "noise validate"})
 _CONFIRMS = frozenset({"metadata", "products download"})
 
 

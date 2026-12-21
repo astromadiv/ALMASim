@@ -4,11 +4,15 @@
 #
 #   ALMASIM_SITE_PROFILE=examples/site-profiles/laptop.toml almasim serve
 #
-# Commands that fan out (unpack, calibrate, image-from-ms) keep their own
-# default backend here instead of submitting Slurm workers.
+# Commands that fan out keep their own default backend here instead of
+# submitting Slurm workers: unpack and calibrate work in turn. image-from-ms
+# submits to Slurm by default, so this profile gives it --backend sync.
 
 executor = "server"
 
 # Inside the compose containers; change both for a laptop install.
 runs_root = "/app/runs"
 roots = ["/app/outputs", "/app/data", "/app/runs"]
+
+[commands."image image-from-ms"]
+args = ["--backend", "sync"]

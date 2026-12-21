@@ -22,6 +22,6 @@ __all__ = [
 
 __doc__ = """
 ALMASim provides headless building blocks for generating realistic ALMA
-observations.  The legacy PyQt GUI has been removed in favour of reusable
-services that the CLI, the web console and notebooks orchestrate.
+observations: reusable services that the CLI, the web console and notebooks
+orchestrate.
 """

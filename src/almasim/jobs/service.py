@@ -242,7 +242,7 @@ def delete_run(run_dir: Path, *, user: str | None = None) -> str:
     """Remove a finished run's folder (its manifest, logs and what it wrote there); its id.
 
     Only the owner may, and only once it has ended: a run still queued or
-    running is cancelled first. Outputs written elsewhere stay.
+    running is refused (cancel it first). Outputs written elsewhere stay.
     """
     run = view(run_dir, _ask(run_dir))  # Slurm knows best whether it has ended
     job = run.job

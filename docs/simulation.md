@@ -15,6 +15,7 @@ The central service is the package [`src/almasim/services/simulation/`](../src/a
 | `rng.py` | `run_rng()`: one independent random stream per part of a run, all from `SimulationParams.seed` |
 | `geometry.py` | `CubeGeometry`, `resolve_cube_geometry()`, `estimate_simulation_footprint()` |
 | `spectral_setup.py` | redshift, rest frequency, continuum and line fluxes |
+| `input_cubes.py` | the input sky-model cubes of a path, and the metadata rows each belongs to |
 | `skymodel_stage.py` | the model cube: sky model, background, serendipitous sources |
 | `background.py` | `generate_background_cube()` |
 | `metadata.py` | the parameter record, run metadata and effective SNR |
@@ -36,7 +37,7 @@ The command line runs the same stages: `almasim simulation` (options in the [com
 - `write_ml_dataset_shard()`
 - `estimate_simulation_footprint()`
 
-All of them are exported by `almasim.services.simulation`; all but `estimate_simulation_footprint()` are also re-exported at package level from [`src/almasim/__init__.py`](../src/almasim/__init__.py).
+All of them are exported by `almasim.services.simulation`; all but `estimate_simulation_footprint()` are also re-exported at package level from [`src/almasim/__init__.py`](../src/almasim/__init__.py). The package also exports what the stages work with: `CleanCubeStage` (the first stage's result), `CubeGeometry` and `resolve_cube_geometry()`, `generate_background_cube()`, `resolve_source_pixel_position()`, `RunContext` and `SimulationCancelled`.
 
 ## Staged Workflow
 
@@ -62,8 +63,11 @@ This stage:
 - runs one interferometric simulation per [execution block](#execution-blocks) of each interferometric configuration (12 m, 7 m)
 - runs one total-power simulation per TP configuration
 - combines the runs into one interferometric and one total-power result, weighted by integration time
-- writes each interferometric run's cubes when outputs are persisted
 - returns the model cube, dirty cubes, model and dirty visibilities, beam cubes, sampling and UV mask cubes, the visibility table and the per-configuration results
+
+It writes no file: the runs' products stay in memory, and `export_results()` writes the combined observation.
+
+The channel imager is `imaging_algorithm="legacy"` (`--imaging-algorithm legacy`), the only one: `ducc0` is refused when the interferometer is built.
 
 The interferometer and total-power simulations are described in [Interferometry](interferometry.md); their noise in [Noise](noise.md).
 
@@ -75,6 +79,8 @@ This stage builds deterministic image-domain products from the measurement-stage
 - the total-power image cube (`tp_image_cube`): the TP dirty cube
 - the TP+INT combined cube (`tp_int_image_cube`): a feather merge of the two, or whichever of them exists
 
+With several interferometric configurations the result also holds each one's own Wiener image, `per_config_image_results`.
+
 See [Imaging and Combination](imaging.md) for these products and for the reference WSClean imaging of simulated MeasurementSets.
 
 ### 4. `export_results()`
@@ -82,10 +88,13 @@ See [Imaging and Combination](imaging.md) for these products and for the referen
 This stage:
 
 - writes `antenna.cfg` (one per configuration, in `config_<n>/`, when there are several)
+- writes the interferometric cubes of the whole observation, its execution blocks and configurations combined: model, dirty, model and dirty visibilities, beam, sampling, UV mask and U/V
 - writes the image-domain, TP and background cubes in the configured save mode
 - writes the parameter summary `sim_params_<idx>.txt`
 - writes the simulated visibilities as a MeasurementSet and/or an NPZ file, when requested
 - writes the ML shard, when `ml_dataset_path` is set
+
+The files of the first four items are written when outputs are persisted (`persist=True` and a `save_mode` other than `memory`); [Outputs](#outputs) names them.
 
 ## Full Run
 
@@ -142,19 +151,33 @@ The track sets the uv coverage, and with it the beam's sidelobes and how much no
 
 If you do not override them, ALMASim derives:
 
-- the channel width from the archive's spectral resolution (ALMA's correlator channels are narrower than the resolution it reports)
+- the channel width from the archive's spectral resolution: where the resolution is on ALMA's correlator grid the channels are narrower than it (half of it, unaveraged), and a resolution off that grid is taken as the channel width itself ([`instrument/channels.py`](../src/almasim/services/instrument/channels.py), `channels_from_resolution`; see [Noise](noise.md))
 - `n_channels` from the spectral window's bandwidth and that channel width
 - the cell size: a fifth of the synthesized beam with the `legacy` geometry; an eighth with the `planner` geometry, which also takes the primary beam as the field of view instead of the metadata's
 - `n_pix`: a power of two covering 1.5 times the field of view
 - the effective SNR from the metadata sensitivities (`Line_sens_10kms_mJybeam` over `Cont_sens_mJybeam`, clipped to 1–100; 5 with only a continuum sensitivity, 1.3 with neither)
 
-A given `n_pix` is rounded to a power of two and sets the cell size as the field of view over `n_pix`; a given `n_channels` sets the bandwidth. The command line always passes them (`--n-pix`, default 128; `--n-channels`, default 32); from Python, leave them `None` to derive them.
+A given `n_pix` is rounded to a power of two and sets the cell size as the field of view over `n_pix`; a given `n_channels` sets the bandwidth. The command line passes them (`--n-pix`, default 128; `--n-channels`, default 32), except with an `--input` cube, which sets its own grid: both stay unset, and giving either is a usage error. From Python, leave them `None` to derive them.
+
+## Source Spectrum
+
+A model source (every source type but the external ones) is a continuum plus emission lines at a redshift ([`spectral_setup.py`](../src/almasim/services/simulation/spectral_setup.py), [`astro/spectral.py`](../src/almasim/services/astro/spectral.py)):
+
+- `redshift` places the lines. Without it, `rest_frequency` (GHz; the lowest of a list) gives the redshift that puts that line at the row's frequency. With neither, a `point` source is at redshift 0 and any other source type is an error.
+- The continuum is the source type's SED, scaled to `lum_infrared` (10^12 when not given), over the cube's band.
+- The lines come from the line catalogue: `line_names` chooses them by name, otherwise `n_lines` of them (1 when not given), among the lines the redshift puts in the band. Each line's flux follows its catalogue ratio to the infrared luminosity, drawn within the ratio's error with the run's seed.
+
+On the command line each row's redshift comes from the catalogue: the line whose rest frequency is nearest at or above the row's `Freq` sets it (`with_redshifts`). A row whose frequency is above every catalogue line has no redshift, and the command refuses it for a model source. `--n-lines` sets the number of lines.
+
+An external sky model brings its own spectrum: no continuum and no line is added.
 
 ## Reproducibility
 
 `SimulationParams.seed` seeds every random draw of a run: the sky model, the interferometric and total-power noise, the background, the execution blocks' antennas, the receiver ripple and the MeasurementSet's per-hand noise. Each part draws from its own stream, so a change in how many numbers one part draws never shifts another's. Without a seed every stream draws fresh entropy.
 
-On the command line, `--seed` is the base seed: run `i` of an invocation uses `seed + i`.
+On the command line, `--seed` is the base seed. A run's seed is `seed + row index × simulations per row + repeat`: with one simulation per row, row `i` of the CSV uses `seed + i` whichever rows the invocation simulates (`--row-idx 3` uses `seed + 3`), and the command prints each run's seed. Several `--input` cubes of one row share that row's seed.
+
+A run's outputs do not record `seed`. The parameter record and the run metadata hold `background_seed`, which the command line sets to the run's seed unless `--background-seed` gives another; from Python, keep the seed with the parameters to repeat a run.
 
 ## Preflight Estimate
 
@@ -187,7 +210,30 @@ Depending on the run configuration, ALMASim can produce:
 - simulated MeasurementSet
 - ML HDF5 shard
 
-On disk, each product is named `<product>_<idx>` with the save mode's extension, for example `dirty-cube_0.fits`, `int-image-cube_0.fits` and `background-cube_0.fits`. In FITS mode, complex visibility cubes are written as `<product>_real<idx>.fits` and `<product>_imag<idx>.fits`; in HDF5 mode the beam, sampling, UV mask and U/V cubes share `measurement-operator_<idx>.h5`.
+### Files
+
+With outputs persisted, each product is `<product>_<idx>` with the save mode's extension, in the run's folder: `output_dir`, or `output_dir/<output_subdir_name>` when the run has a folder of its own (on the command line, `<project-name>_<run>` when an invocation makes several runs).
+
+| Product | File stem | `fits` | `npz` | `h5` |
+|---|---|---|---|---|
+| model cube | `clean-cube` | `clean-cube_<idx>.fits` | `.npz` | `.h5` |
+| dirty cube | `dirty-cube` | `.fits` | `.npz` | `.h5` |
+| dirty visibilities | `dirty-vis-cube` | `dirty-vis-cube_real<idx>.fits`, `dirty-vis-cube_imag<idx>.fits` | `.npz` | `.h5` |
+| model visibilities | `clean-vis-cube` | `clean-vis-cube_real<idx>.fits`, `clean-vis-cube_imag<idx>.fits` | `.npz` | `.h5` |
+| beam, sampling, UV mask, U and V cubes | `beam-cube`, `totsampling-cube`, `uv-mask-cube`, `u-cube`, `v-cube` | one `.fits` each | one `.npz` each | together in `measurement-operator_<idx>.h5` |
+| interferometric, TP and TP+INT image cubes | `int-image-cube`, `tp-image-cube`, `tp-int-image-cube` | `.fits` | `.npz` | `.h5` |
+| TP dirty cube | `tp-dirty-cube` | `.fits` | `.npz` | `.h5` |
+| background cube | `background-cube` | `.fits` | `.npz` | `.h5` |
+| antenna configuration | `antenna.cfg` (in `config_<n>/` with several configurations) | text | text | text |
+| parameter record | `sim_params_<idx>.txt` | text | text | text |
+
+`save_mode="both"` writes the FITS and the NPZ files. A cube a run does not have (no total power, no background) is not written. `sim_params_<idx>.txt` is written in `output_dir` itself, also when the products go in a run's own folder. Two `--input` cubes of one metadata row share `<idx>`: their products are apart in their own folders, and they write the same `sim_params_<idx>.txt`.
+
+### ML shard
+
+`write_ml_dataset_shard()` writes one HDF5 file per run, at `ml_dataset_path`: the datasets `clean_cube`, `dirty_cube`, `dirty_vis` and `uv_mask_cube` (gzip-compressed) and the attribute `metadata_json`, the run metadata as JSON. A visibilities-only run writes none.
+
+The command line writes one for every run, at `--ml-shard-path` (default `~/almasim_outputs/ddrm_training_sample.h5`). When an invocation makes several runs each takes its own file, the path's name followed by `_row<NNNN>_sim<NNN>`, or `_row<NNNN>_<cube>_sim<NNN>` with input cubes.
 
 ### MeasurementSets
 
@@ -195,7 +241,7 @@ On disk, each product is named `<product>_<idx>` with the save mode's extension,
 
 | `ms_save_mode` | Writes |
 |---|---|
-| `msv2` (the `SimulationParams` default) | a CASA MeasurementSet, `<project_name>_<idx>.ms` (or `ms_export_dir`) |
+| `msv2` (the `SimulationParams` default) | a CASA MeasurementSet, `<project_name>_<idx>.ms`, or at `ms_export_dir` when set: the MS's own path, not a folder for it |
 | `npz` | `<project_name>_<idx>_vis.npz` |
 | `both` | both |
 | `none` | nothing (unless `ms_export=True`, which writes an MS) |
@@ -210,13 +256,22 @@ image and the dirty visibilities are made on the simulator's uv grid.
 
 With `visibilities_only` (`--visibilities-only`, which needs `--ms-export`)
 the run makes the MS alone. A channel's images are dropped as it is
-simulated, and no dirty, beam or sampling cube and no ML shard is written:
-the run needs the memory of the input cube and the visibilities, about a
-hundredth of the image cubes'. This is the mode for observing a large
+simulated, and no ML shard is written: the run needs the memory of the input
+cube and the visibilities, about a hundredth of the image cubes'. The results
+hold a cube of one empty pixel per channel in place of each dirty, beam,
+sampling, model and visibility cube; with a `save_mode` other than `memory`
+those placeholders are what the interferometric product files hold, so the
+mode goes with `--save-mode memory`. This is the mode for observing a large
 `--input` cube, such as a clean model of a real observation
 ([External Sky Models](skymodels.md#external-sky-models)).
 
 `almasim simulation --ms-export` writes each run's MS, `<project-name>_<run>.ms`, in `--output-dir` (in the run's own folder when there are several runs and products are kept), with any `--save-mode`, `memory` included. Before the first run it checks for an MS writer: without casatools or python-casacore it prints how to install one and, in a terminal, offers to install python-casacore into the running environment (`uv pip`, or `pip`); a job without a terminal stops there. With casatools it first points CASA at its runtime data, `--casa-data-root` (the site profile's on a cluster) or `<output-dir>/.casa-data`, downloaded once when missing: without it casatools fails to load, and python-casacore, loaded after it in the same process, aborts it.
+
+## Runs of the Command Line
+
+`almasim simulation` makes one run per chosen metadata row and repeat (`--simulations-per-row`), named `<project-name>_<run>` with `run = row index × simulations per row + repeat`.
+
+With `--input` the runs are the input cubes ([`input_cubes.py`](../src/almasim/services/simulation/input_cubes.py)). The input is one FITS file or a folder: an imaging run's folder gives each window's `wsclean-cube-model.fits`, any other folder every FITS file. Each cube is matched to the metadata rows of the observation its path names: a member OUS uid, or an execution block uid looked up in the resolved products (`--products-csv`, or the products CSVs beside the metadata CSV). Every matched cube is one run per repeat, named `<project-name>_<cube label>_<repeat>`, and `--row-idx` keeps the cubes of that row. The command prints how many cubes match no row, with one of them; a single cube whose path names no observation is simulated with the chosen rows; several cubes of which none matches is a usage error.
 
 ## Persistence Modes
 
@@ -227,4 +282,4 @@ ALMASim supports:
 - `save_mode="memory"` to keep every product in memory
 - ML shard export even when standard outputs are skipped
 
-In pure Python and memory modes, the products are returned in the result dictionary only; the MeasurementSet and the ML shard are still written when requested. The command line defaults to `--save-mode memory`, which writes only the ML shard (`--ml-shard-path`); `--save-mode fits` (or `npz`, `h5`) writes the standard outputs as well.
+In pure Python and memory modes, the products are returned in the result dictionary only; the MeasurementSet and the ML shard are still written when requested. The command line defaults to `--save-mode memory`, which writes only the ML shard (`--ml-shard-path`); `--save-mode fits` (or `npz`, `h5`) writes the standard outputs as well. `--persist-standard-outputs` alone keeps no product: with `--save-mode memory` nothing but the shard and a requested MS is written.

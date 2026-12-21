@@ -37,13 +37,17 @@ It provides reusable services in [`src/almasim`](src/almasim) that can be driven
 **Simulation**
 - Build clean sky cubes from point, Gaussian, extended (Python API only), molecular-cloud, diffuse, Galaxy Zoo, and Hubble-100 sky models, or from your own FITS cube, FITS image or component table
 - Simulate single-pointing ALMA interferometric observations with multi-configuration support (12m, 7m, TP)
-- PWV-aware per-channel thermal noise, plus released noise models measured on real calibrated ALMA data (`--noise-model alma`, `almasim noise`)
+- PWV-aware per-channel thermal noise, plus released noise models measured on real calibrated ALMA data: off by default, `--noise-model alma` takes the newest release (`alma@8`), and `almasim noise` measures, fits, validates and releases models, a site's own included
+- Real images' clean models as input: `--input` cubes matched to their metadata rows, simulated on their own grid (`--apparent-input`), and `--visibilities-only` for cubes too large to image in memory
+- Observations in execution blocks, each on its own seeded track with its own share of the antennas; one seed drives every random draw
 - Additive astrophysical background sky — faint dusty galaxies, diffuse emission, or combined
 - Optional serendipitous source injection
 - Wiener-filter preview reconstruction and TP+INT feather-style image combination
 
 **Imaging**
 - WSClean imaging of calibrated MeasurementSets, one task per spectral window, on Slurm: continuum images and cubes, continuum subtraction, self-calibration and primary-beam correction
+- Imaging as ALMA imaged: the delivered images' grid, beam, channels, clean limits and rest frequency read from their headers (`almasim image fetch-headers`), a member imaged from all its execution blocks (`--by-member`), ALMA's own self-calibration replayed (`almasim image alma-selfcal`), the continuum of a field's windows together (`--aggregate-continuum`), all in the ALMA delivery tree
+- The round trip (`almasim image round-trip`): each imaged window's clean model simulated with a noise model and imaged as the real data, the products named after the delivered images
 - Clean-quality measurements per window (`almasim image clean-quality`)
 
 **Data Products**
@@ -55,9 +59,11 @@ It provides reusable services in [`src/almasim`](src/almasim) that can be driven
 **Metadata and Archive**
 - Query ALMA observations via TAP with rich inclusion/exclusion filters
 - Normalise TAP columns into stable application fields
-- Resolve DataLink products, download ALMA data products with parallel support
+- Resolve DataLink products, download ALMA data products with parallel support, down to single files inside the product archives (`--expand-archives`, `--include`, `--exclude`), with each image's primary beam and the image before correction (`--pb`)
 - Unpack raw ASDMs into MeasurementSets
-- Apply delivered calibration to produce calibrated science MeasurementSets
+- Apply delivered calibration to produce calibrated science MeasurementSets, leaving out the execution blocks ALMA did not calibrate (QA0)
+- The ALMA delivery tree as the layout of everything, with an index of its execution blocks (`ous_index.csv`)
+- Flagging and weight statistics per MeasurementSet (`almasim visibilities flag-summary`), model visibilities predicted into a MeasurementSet (`almasim predict`)
 
 **Compute**
 - Synchronous, local multiprocess, Dask, Slurm, and Kubernetes backends
@@ -144,6 +150,8 @@ almasim submit --help        # run any almasim command as a Slurm job
 almasim jobs --help          # list, follow and control those runs
 almasim serve --help         # the web console
 almasim doctor --help        # check what jobs need (Python, CASA, WSClean, Slurm)
+almasim mcp --help           # the commands as an AI assistant's tools (Model Context Protocol)
+almasim update-shared --help # update a site's shared install from a git ref
 ```
 
 Every command and option is listed in the [command-line reference](https://astromadiv.github.io/ALMASim/cli.html) (`docs/cli.md`), generated from
@@ -161,10 +169,10 @@ The `[casa]` extra enables:
 - Native MeasurementSet export via `casatools`
 - ASDM-to-MS conversion via `casatasks.importasdm`
 - Calibration application via `casatasks.applycal`
-- Self-calibration and uv-plane continuum subtraction in `almasim image image-from-ms` (`--selfcal`, `--uv-contsub`)
+- Self-calibration, a member's execution blocks imaged together and the replay of ALMA's self-calibration in `almasim image` (`--selfcal`, `--by-member`, `alma-selfcal`)
 - A member's round trip in `almasim image round-trip`: each imaged window's clean model simulated and imaged as the real data, the products named after the delivered images
 
-Without `[casa]`, simulation, metadata and downloads still work. WSClean imaging (`almasim image`) reads the MeasurementSets with `python-casacore`, and the MS export path falls back to it when CASA is missing:
+Without `[casa]`, simulation, metadata and downloads still work. A simulation from Python writes a MeasurementSet by default (`ms_save_mode="msv2"`), which needs `[casa]` or `[ms-casacore]`; `ms_save_mode="none"` writes none. WSClean imaging (`almasim image`) reads the MeasurementSets with `python-casacore`, and the MS export path falls back to it when CASA is missing:
 
 ```bash
 pip install "almasim[ms-casacore]"
@@ -405,7 +413,7 @@ pip install "almasim[mcp]"                         # or the site's shared instal
 claude mcp add --scope user almasim -- almasim mcp
 ```
 
-The assistant then has the tools (`list_commands`, `describe_command`, `submit_command`, `list_runs`, `show_run`, `run_logs`, `wait_for_run`, `cancel_run`, `run_here`), and you have the server's prompts as commands: `/mcp__almasim__runs`, `/mcp__almasim__run <task>` and `/mcp__almasim__validate-noise-model`.
+The assistant then has the tools (`list_commands`, `describe_command`, `submit_command`, `list_runs`, `show_run`, `run_logs`, `wait_for_run`, `cancel_run`, `run_here`, and `list_docs` and `read_doc` for this documentation), and you have the server's prompts as commands: `/mcp__almasim__runs`, `/mcp__almasim__run <task>` and `/mcp__almasim__validate-noise-model`.
 
 Full reference: [MCP server docs](https://astromadiv.github.io/ALMASim/mcp.html)
 
@@ -463,7 +471,6 @@ almasim products download \
   --extract-tar --skip-qa0-semipass --yes
 
 # Split archive stages so download/extract/unpack/calibrate can run independently
-# (`almasim products extract/unpack/calibrate` remain as hidden aliases)
 almasim products download \
   --products-csv examples/output/resolved_products.csv \
   --destination examples/output/data
@@ -485,19 +492,20 @@ almasim visibilities calibrate \
   --backend slurm \
   --slurm-workers 8
 
-# Unpack/calibrate run every UID in its own subprocess (sync and slurm alike), so a
+# Unpack/calibrate run every UID of a batch in its own subprocess (sync and slurm
+# alike; a single UID with --backend sync runs in the command's own process), so a
 # CASA crash on one execution block is skipped and the rest of the batch continues.
 # Skipped UIDs are listed at the end and the command exits with status 1; pass
 # --fail-fast to abort on the first failure instead.
 #
 # Every finished calibration gets a marker <uid>.ms.split.cal.done next to its MS; on a
 # re-run UIDs with a marker are skipped automatically (--overwrite-outputs redoes them),
-# while partial outputs or working copies left by a crash are replaced. To trust an
-# output produced before markers existed, create its .done file by hand (touch).
+# while partial outputs or working copies left by a crash are replaced. To mark an
+# existing output as done, create its .done file by hand (touch).
 # The per-UID working copy (raw MS + caltables, ~1.8x the raw MS) is deleted as soon as
 # the split succeeds; pass --keep-working-copies to retain it.
 #
-# Following progress: each UID writes <output-root>/logs/<uid>.calibrate.log
+# Following progress: each UID writes <output-dir>/logs/<uid>.calibrate.log
 # (or <uid>.unpack.log; the output root is the tree's root by default) with the full
 # CASA output, so on Slurm you can
 #   tail -f examples/output/data/logs/*.calibrate.log
@@ -515,9 +523,10 @@ almasim products download \
   --slurm-queue normal \
   --slurm-workers 8
 
-# Image every calibrated MS, one WSClean per science spectral window, on Slurm.
+# Image every calibrated MS, one task per science spectral window, on Slurm.
 # Same contract as unpack/calibrate: SPW-<n>.done / .failed / .log next to each
-# output directory, failed tasks never stop the batch, reruns resume from the markers;
+# output directory, failed tasks never stop the batch, --skip-done resumes from the
+# markers (a plain rerun redoes every task);
 # every FITS header names its project, science goal, group and member OUS, its
 # execution blocks and the WSClean commands that made it
 # (see docs/imaging.md)
@@ -586,9 +595,11 @@ Full documentation: **[astromadiv.github.io/ALMASim](https://astromadiv.github.i
 
 | Section | Topics |
 |---|---|
+| [Overview](https://astromadiv.github.io/ALMASim/overview.html) | Every capability, and the page that explains it |
 | [Quick Start](https://astromadiv.github.io/ALMASim/quickstart.html) | Installation, first simulation |
 | [Command-line reference](https://astromadiv.github.io/ALMASim/cli.html) | Every `almasim` command and option |
 | [Web Console](https://astromadiv.github.io/ALMASim/console.html) | `almasim serve`: pages, jobs, shared runs |
+| [MCP server](https://astromadiv.github.io/ALMASim/mcp.html) | `almasim mcp`: the commands and the documentation as an AI assistant's tools |
 | [Simulation](https://astromadiv.github.io/ALMASim/simulation.html) | Staged API, SimulationParams, outputs |
 | [Interferometry](https://astromadiv.github.io/ALMASim/interferometry.html) | UV sampling, baselines, multi-config |
 | [Noise](https://astromadiv.github.io/ALMASim/noise.html) | PWV-aware thermal noise and the noise models, in brief |
