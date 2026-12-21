@@ -30,6 +30,8 @@ gh pr list --state merged --search "merged:2026-10-01..2026-12-31" --limit 600
 - A simulation of a real image's clean model (`--input`, the round trip) has
   the window's noise bandwidth: its noise was 1.63 times too high, the
   image's LSRK channels being taken for channels of another width.
+- A cube's line mask keeps only the islands that hold a line, so the second
+  clean pass leaves the noise peaks of a wide window alone (#642).
 
 **Documentation and the archive stages**
 

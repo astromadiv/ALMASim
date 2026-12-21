@@ -21,7 +21,7 @@ CUBE_IMAGE_FILENAME = f"{CUBE_NAME}-image.fits"
 CONTSUB_FILENAME = f"{CUBE_NAME}-image.contsub.fits"
 
 
-# The moment-0 mask the cube's second pass cleans in (``line_mask_from_channels``).
+# The line mask the cube's second pass cleans in (``line_mask_from_channels``).
 LINE_MASK_FILENAME = f"{CUBE_NAME}-linemask.fits"
 
 
