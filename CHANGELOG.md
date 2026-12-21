@@ -27,6 +27,8 @@ gh pr list --state merged --search "merged:2026-10-01..2026-12-31" --limit 600
   over the ALMA pipeline's `cont.dat` ranges alone; a round trip's sky model
   counts the continuum once; the continuum of the windows together is named
   after the windows it was made of (#636).
+- A cube's line mask keeps only the islands that hold a line, so the second
+  clean pass leaves the noise peaks of a wide window alone (#642).
 
 **Documentation and the archive stages**
 

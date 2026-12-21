@@ -4,15 +4,15 @@
     "sha256": "c96c2ab387d9ca3883efe1d7438a748e0a2f69844bde6b401278800f59bc7019"
   },
   "baseline": {
-    "url": "https://github.com/astromadiv/ALMASim/releases/download/golden-baseline-v19/golden-baseline-v19.tar.gz",
-    "sha256": "65e429f17aa545b74ad498e0c7fdacae9f00e60ba174fa257f3a4109ee7fba4a",
-    "version": "v19",
-    "source": "workflow run 50489441736, commit 27f5af71; pandas 3.1 reads the metadata CSV floats exactly as written: BMAJ, BMIN, CDELT1, CDELT2 and sim_params change in the last digits (#640)"
+    "url": "https://github.com/astromadiv/ALMASim/releases/download/golden-baseline-v20/golden-baseline-v20.tar.gz",
+    "sha256": "795b35a1ce081d000145f34061c123bbc8ca9b76702e494b2d93bcb4ecfd1e2e",
+    "version": "v20",
+    "source": "workflow run 50782887224, commit 11d0e9c4; the cube's line mask keeps only the islands with a seed: the fixture's SPW-31_FIELD-2 cube has no line mask and one clean pass (#642)"
   },
   "simulation_baseline": {
-    "url": "https://github.com/astromadiv/ALMASim/releases/download/golden-baseline-v19/golden-simulation-v19.tar.gz",
-    "sha256": "65bf0673428002f7dbc91252e0db35adf8588eb503b1de60c417805120990e78",
-    "version": "v19",
-    "source": "workflow run 50489441736, commit 27f5af71; pandas 3.1 reads the metadata CSV floats exactly as written: BMAJ, BMIN, CDELT1, CDELT2 and sim_params change in the last digits (#640)"
+    "url": "https://github.com/astromadiv/ALMASim/releases/download/golden-baseline-v20/golden-simulation-v20.tar.gz",
+    "sha256": "864125a016e34a03d32c49542ae13459bea9a098cb5618eac89cf8306f255876",
+    "version": "v20",
+    "source": "workflow run 50782887224, commit 11d0e9c4; the cube's line mask keeps only the islands with a seed: the fixture's SPW-31_FIELD-2 cube has no line mask and one clean pass (#642)"
   }
 }

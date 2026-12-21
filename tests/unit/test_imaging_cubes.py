@@ -1111,6 +1111,31 @@ def test_line_mask_from_channels_finds_a_line_no_channel_shows(tmp_path):
 
 
 @pytest.mark.unit
+def test_line_mask_from_channels_leaves_the_noise_peaks_of_a_wide_window_out(tmp_path):
+    # 200 channels of noise on 160 x 160 pixels; a line in 6 of them, 8 sigma per
+    # channel, which the sum of them all dilutes to under 4 sigma.
+    rng = np.random.default_rng(11)
+    yy, xx = np.mgrid[:160, :160]
+    blob = np.exp(-((yy - 80) ** 2 + (xx - 50) ** 2) / (2 * 2.0**2))
+    for c in range(200):
+        plane = rng.normal(0, 1, (160, 160)) + (8.0 * blob if 100 <= c < 106 else 0.0)
+        path = tmp_path / f"wsclean-cube-{c:04d}-image.fits"
+        _write_channel(path, plane, 230e9 + c * 1e6, bmaj=4 * 2.5e-4)
+        with fits.open(path, mode="update") as hdus:
+            hdus[0].header["CDELT1"], hdus[0].header["CDELT2"] = -2.5e-4, 2.5e-4
+
+    pixels = imaging_cube.line_mask_from_channels(tmp_path, tmp_path / "mask.fits")
+    everything = imaging_cube.line_mask_from_channels(
+        tmp_path, tmp_path / "all.fits", seed_sigma=3.0, min_channels=10**6
+    )
+
+    mask = fits.getdata(tmp_path / "mask.fits").squeeze().astype(bool)
+    far = np.hypot(yy - 80, xx - 50) > 12
+    assert mask[80, 50] and not mask[far].any(), "the line, and no island of noise"
+    assert pixels == mask.sum() < 200 < everything, "the sum alone is mostly noise peaks"
+
+
+@pytest.mark.unit
 def test_line_mask_from_channels_without_channels_or_signal(tmp_path):
     assert imaging_cube.line_mask_from_channels(tmp_path, tmp_path / "mask.fits") == 0
     for c in range(3):
@@ -1140,7 +1165,7 @@ def test_line_mask_pass_continues_inside_the_mask(tmp_path, monkeypatch):
         "x.ms",
     ]
     log = (tmp_path / "log").read_text()
-    assert "120 pixels; second pass" in log and "nothing above 3 sigma" in log
+    assert "120 pixels; second pass" in log and "no line found in the first pass" in log
 
 
 @pytest.mark.unit
