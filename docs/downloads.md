@@ -54,24 +54,73 @@ almasim products download --products-csv resolved.csv \
 ```
 
 `almasim metadata --save-products-csv` resolves the products in the same run
-as the query. A file already on disk at its full size is not downloaded again,
-and an interrupted transfer resumes from its `.part` file. Each run writes
-`download_manifest.json` in the destination folder. The destination is the
+as the query. The destination is the
 data folder, `~/almasim_outputs/data` unless `--destination` names another
 (a shared folder, say), and `visibilities extract`, `unpack` and `calibrate`
 read the same folder by default. Each raw and calibrated
 MeasurementSet goes into its member folder of the delivery tree in the
 destination (see [The delivery tree](#the-delivery-tree));
-`--archive-output-root` puts them in `raw_ms/working/` and `calibrated_ms/` of
-a folder of their own instead. Each stage can also run on its own: `almasim
-visibilities extract`, `unpack` and `calibrate`. `visibilities extract`
-searches its folder for `.tar`, `.tgz` and `.tar.gz` archives and leaves those
-of a member's `calibration/` folder (flag versions, calibration tables) as
-they are, since calibration reads them as archives. `almasim predict` takes
-one MeasurementSet, `*.ms` or `*.ms.split.cal`, or a folder searched for
-both, and refuses a folder that holds none. See
+`--archive-output-root` puts them in a folder of their own instead, as
+`raw_ms/working/<eb>.ms` and `calibrated_ms/<eb>.ms.split.cal`. Each stage can
+also run on its own: `almasim visibilities extract`, `unpack` and `calibrate`
+(see [Unpacking and calibrating](#unpacking-and-calibrating)). See
 [`almasim products download`](cli.md#almasim-products-download) for every
 option.
+
+### The products CSV
+
+`products resolve` and `products download` save the resolved products as a
+CSV, `~/almasim_outputs/resolved_products.csv` unless `--save-products-csv`
+names another; `--products-csv` reads one back instead of asking DataLink.
+It has one row per downloadable file:
+
+| Column | Content |
+|---|---|
+| `access_url` | the file's URL on the ALMA archive |
+| `uid` | the member OUS UID |
+| `filename` | the file's name |
+| `content_length` | its size in bytes (0 when DataLink gives none) |
+| `content_type` | its MIME type |
+| `product_type` | the type `--product-filter` selects on |
+| `semantics` | its DataLink semantics (see [Choosing single files](#choosing-single-files)) |
+| `path` | its folder under the destination; empty for the destination itself |
+| `size_mb` | its size in MiB |
+
+`products download` saves the CSV with the whole tars, also with
+`--expand-archives`; `products resolve --expand-archives` saves the single
+files.
+
+### Transfers and the manifest
+
+The transfers are spread in turn over the ESO, NRAO and NAOJ mirrors. A file
+already on disk at its full size is not downloaded again. Each transfer
+writes `<file>.part` and renames it when it is complete. A failed attempt is
+retried up to five times, after waits of 1, 4, 16, 64 and 256 s, and each
+retry asks the server for the bytes after those in the `.part` file; a server
+that refuses the range (the ALMA data portal answers 416) sends the file from
+its start. A transfer shorter than the size DataLink declares is a failed
+attempt, and so is an HTML page sent in place of the file; a `.tar` on disk
+without a tar header is downloaded again. A file that fails every attempt is
+reported with its mirror and error, and the other files go on.
+
+`--extract-tar` extracts each downloaded `.tar` and `.tgz` into the
+destination and deletes the archive. A folder appears under its final name
+only when all its files are extracted, so a stage running at the same time
+never reads a partial ASDM. An archive that fails to extract stays on disk
+and is listed in the summary.
+
+Each run writes `download_manifest.json` in the destination folder, replacing
+the one of the run before:
+
+| Key | Content |
+|---|---|
+| `destination` | the destination folder |
+| `products` | the selected products, with the products CSV's fields |
+| `files` | one entry per file: its status (`completed`, `failed`, `cancelled`), the bytes downloaded, the mirror URL, the error and the file's `sha256` |
+| `extracted_files` | the files `--extract-tar` wrote, relative to the destination |
+| `extraction_failed` | the archives that failed to extract |
+| `raw_measurement_sets`, `calibrated_measurement_sets` | the MSs `--unpack-ms` and `--generate-calibrated-visibilities` wrote |
+| `archive_failures` | the execution blocks whose unpack or calibration failed, when the Python `download_products` runs those stages itself; the command lists them in its summary |
 
 ## Choosing single files
 
@@ -164,11 +213,18 @@ goal and group:
 
 ```text
 <root>/ous_index.csv
+<root>/download_manifest.json                           the last download's files and outputs
+<root>/logs/<eb>.unpack.log  logs/<eb>.calibrate.log    each execution block's stage output
+<root>/logs/casa-<stage>-<eb>.log                       its CASA log
+<root>/working/<eb>.calibration/                        the calibration's working copy, removed at its end
+<root>/.casa-data/                                      the CASA runtime data
 <root>/<project>/science_goal.<uid>/group.<uid>/member.<uid>/
     product/  calibration/  qa/  script/  log/          as ALMA delivers them
     raw/<eb>.asdm.sdm                                   the ASDMs, as ALMA delivers them
     raw/<eb>.ms  raw/<eb>.ms.flagversions               the raw MSs, next to their ASDMs
+    raw/<eb>.ms.done  raw/<eb>.ms.failed                the unpack stage's markers
     calibrated/<eb>.ms.split.cal                        the calibrated MSs
+    calibrated/<eb>.ms.split.cal.done  ….failed         the calibrate stage's markers
     images/SPW-<n>_<field>/wsclean-*.fits               image-from-ms --by-member
     images/<eb>.ms.split/SPW-<n>_FIELD-<f>/             image-from-ms of one EB's MS
 ```
@@ -187,14 +243,20 @@ execution block no member lists goes to `<root>/working/<eb>.ms` (raw) or
 give a stage a folder of its own instead, with every MS in it; the CI
 regression chain runs that way.
 
-`visibilities calibrate` and `products download` then rewrite
-`ous_index.csv` at the root of the tree. The index has one row per
+`visibilities calibrate`, and `products download` with `--unpack-ms` or
+`--generate-calibrated-visibilities`, then rewrite `ous_index.csv` at the
+root of the tree, when the root holds `<project>/science_goal.*` folders.
+`visibilities unpack` and a download without those stages leave the index as
+it is. The index has one row per
 execution block: `eb_uid`, `project_code`, `science_goal_uid`,
 `group_ous_uid`, `member_ous_uid`, `member_folder` (relative to the index),
 `alma_calibrated` (`yes` when the member has the block's calapply file) and
 the paths of its `raw_ms` and `calibrated_ms`, those in its member folder
-first and else those in the stages' own folders. A calibrated MS in such a
-folder whose execution block no member lists is reported.
+first and else those in the stages' own folders: `<eb>.ms.split.cal` in the
+calibrated folder, and `<eb>.ms` in the raw folder or its `working/`
+subfolder, where the unpack stage writes outside the tree
+(`<archive-output-root>/raw_ms/working/<eb>.ms`). A calibrated MS in such a folder whose execution block no member lists
+is reported.
 
 An image-from-ms output directory that is the root of the tree (it holds
 `ous_index.csv`) puts each imaging task in its member's `images/` folder
@@ -211,6 +273,127 @@ as a whole
 `image image-from-ms` takes the OUSs of every FITS header it writes from it
 (see [Provenance in the FITS headers](imaging.md#provenance-in-the-fits-headers)).
 
+## Unpacking and calibrating
+
+`products download --unpack-ms --generate-calibrated-visibilities` runs the
+stages after the transfers; `visibilities extract`, `unpack` and `calibrate`
+run them one at a time over a folder that is already on disk.
+
+- **Extract** (`visibilities extract`) searches the data folder, and by
+  default every folder below it, for `.tar`, `.tgz` and `.tar.gz` files and
+  extracts each into `--destination` (the same folder by default). An archive
+  without a single top-level folder is extracted into `<archive stem>/`. The
+  archives stay on disk unless `--delete-archives` is given. The caltables
+  and flag-version archives in the members' `calibration/` folders are left
+  as they are, since calibration reads them as archives; `--no-recursive`
+  reads only the folder itself.
+- **Unpack** (`visibilities unpack`, `--unpack-ms`) imports each
+  `<eb>.asdm.sdm` with CASA `importasdm` into `<eb>.ms` and counts its rows:
+  an MS without rows is a failure.
+- **Calibrate** (`visibilities calibrate`,
+  `--generate-calibrated-visibilities`) reproduces ALMA's restore of the
+  delivered calibration, for each execution block:
+  1. check that the raw MS has rows, and copy it with the member's
+     `*caltables.tgz` tables into `working/<eb>.calibration/`;
+  2. restore the `Pipeline_Final` flag version from
+     `calibration/<eb>.ms.flagversions.tgz`, everything the ALMA pipeline
+     flagged. A delivery without that file or version is a failure: the
+     tables applied to unflagged data give visibilities with weights around
+     10⁷;
+  3. run each `applycal` call of `calibration/<eb>.ms.calapply.txt` with
+     CASA `applycal`;
+  4. split the windows observed with intent `OBSERVE_TARGET` that have more
+     than four channels into `<eb>.ms.split.cal` with `mstransform`, and
+     remove the working copy (`--keep-working-copies` keeps it; it takes
+     about 1.8 times the raw MS).
+
+Unpack and calibrate run one execution block per subprocess, so a CASA crash
+on one block is a recorded failure and the others go on
+(`--continue-on-error`, the default; `--fail-fast` stops at the first). A
+block whose unpack fails is not calibrated. The command then lists the
+failures and exits with status 1. With `--backend slurm` each Slurm worker
+runs one execution block at a time, so `--slurm-workers` (default 4; 0 gives
+one worker per block) is the number of blocks in progress.
+
+Both stages need the CASA runtime data. The command looks for it in
+`--casa-data-root`, or else in `.casa-data/` of the output folder, and
+downloads it there once, before the workers start, when it is missing;
+`--skip-casa-data-update` never downloads.
+
+`--clean-intermediate-files` removes, after every execution block is
+calibrated, each calibrated block's raw MS with its flag versions and
+markers, the `working/` folder, and with `products download` also the
+downloaded files and what `--extract-tar` extracted from them; the calibrated
+MSs and `--archive-output-root` stay. `ous_index.csv` is written first,
+because the removed `qa/` and `calibration/` folders are what places each
+execution block in its member. When any block fails, nothing is removed.
+`visibilities calibrate` takes the option only with `--backend sync`.
+
+### Markers and reruns
+
+Each stage writes a marker next to its output, and a rerun reads them:
+
+| Stage | Marker | Content | On a rerun |
+|---|---|---|---|
+| extract | `<archive>.done` | empty | `--skip-existing` skips the archive |
+| unpack | `<eb>.ms.done` | JSON: `uid`, `output`, `rows`, `completed_at` | the MS is kept; `--overwrite-outputs` imports it again |
+| unpack | `<eb>.ms.failed` | JSON: `uid`, `stage`, `error`, `failed_at`, `log` | the block is imported again |
+| calibrate | `<eb>.ms.split.cal.done` | JSON: `uid`, `output`, `completed_at` | the MS is kept; `--overwrite-outputs` calibrates it again |
+| calibrate | `<eb>.ms.split.cal.failed` | JSON: `uid`, `stage`, `error`, `failed_at`, `log` | the block is calibrated again |
+
+A raw MS without a marker is checked by its row count: with rows it gets its
+marker and is kept, without it is imported again. A calibrated MS without a
+marker is the output of an interrupted run and is replaced. A new attempt
+removes the block's `.failed` marker, and a success never leaves one.
+`products download` takes `--overwrite-archive-outputs` for both stages.
+
+## Checking the MeasurementSets
+
+`almasim visibilities flag-summary <MS or folder>...` writes a CSV
+(`flag_summary.csv`, or `--output`) with one row per MS, field and spectral
+window. It reads the flags, the weights and the scalar columns, never the
+visibilities, so a calibrated MS of a few GB takes seconds.
+
+| Columns | Content |
+|---|---|
+| `uid`, `field_id`, `field_name`, `intents`, `spectral_window_id` | the execution block, the field and its intents, the window |
+| `channels`, `correlations`, `scans`, `antennas` | the shape of the data |
+| `start_time_mjd_s`, `end_time_mjd_s`, `on_source_s` | the time range and the time on source |
+| `rows`, `flagged_rows`, `flagged_rows_pct` | rows, and those flagged (`FLAG_ROW`, or every channel and correlation) |
+| `visibilities`, `flagged_visibilities`, `flagged_visibilities_pct` | the same per visibility |
+| `median_unflagged_weight`, `max_unflagged_weight` | the weights of the unflagged rows |
+| `high_weight_rows`, `high_weight_rows_pct` | unflagged rows with a weight above `--max-weight` (default 10⁴) |
+
+`high_weight_rows` is the check on the calibration: it is zero when the
+pipeline's flags were restored before the tables were applied. A folder is
+searched, not recursively, for `--pattern` (default `*.ms.split.cal`), so
+name a member's `calibrated/` folder or the folder of a calibrate stage, not
+the root of a delivery tree. In a folder that holds calibration markers, an
+MS without its `.done` marker is skipped (`--no-require-done-marker` reads it
+too); an MS named directly is always read. The command prints the share of
+flagged rows of the target fields and of the other fields. An MS that cannot
+be read is listed in `<output>.failed.tsv` and the exit status is 1.
+
+`almasim visibilities spw-overview <MS>` prints the imaging geometry of one
+MS: one row per spectral window and science field (intent `OBSERVE_TARGET`)
+that holds visibilities, the geometry
+[`image compute-parameters`](imaging.md) derives for a folder of MSs.
+
+## Predicting visibilities from a model
+
+`almasim predict <MS or folder> <output directory>` computes the visibilities
+a clean model gives at the MS's own baselines and channels. For each MS it
+reads every `<output directory>/<MS stem>/SPW-*/wsclean-model.fits`, copies
+the MS to `<that SPW folder>/<MS name>.predicted` and writes the prediction
+(computed with ducc0) into the copy's `MODEL_DATA` column; an MS without a
+model is skipped, and an existing `.predicted` MS is an error. A model with
+one plane serves every channel; a cube needs one plane per channel of the
+window. The Stokes I model goes to the parallel hands (XX and YY, or RR and
+LL) and the cross hands are zero. The input is one MeasurementSet, `*.ms` or
+`*.ms.split.cal`, or a folder searched recursively for both; a folder that
+holds none is refused. The tasks run on Slurm, one per MS, unless `--no-use-slurm` is
+given. See [`almasim predict`](cli.md#almasim-predict).
+
 ## Skipping execution blocks ALMA never calibrated
 
 Every execution block ships a `<eb>.qa0_report.pdf` in its member OUS `qa/`
@@ -221,7 +404,9 @@ so downloading raw products blindly pulls execution blocks (about 12 % in
 Cycle 11) that unpack fine and then can never be calibrated.
 
 `almasim products download --skip-qa0-semipass` reads those reports and drops
-the SemiPass raw ASDMs before the transfer. The reports have to be on disk
+the raw ASDM of every execution block whose QA0 Status is not `Pass`
+(SemiPass, and any other status) before the transfer; when nothing is left
+the command exits with status 0. The reports have to be on disk
 first, so download in two passes:
 
 ```bash

@@ -68,7 +68,7 @@ Uses a randomly chosen Galaxy Zoo 2 image as the spatial morphology.
 
 Uses a randomly chosen Hubble Top-100 image as the spatial morphology.
 
-Both image-based models download their images from Kaggle when they are missing (into `galaxy_zoo_dir` or `hubble_dir`), with the credentials given by `kaggle_token` (`--kaggle-token`) or Kaggle's default locations.
+Both image-based models download their images from Kaggle when they are missing (into `galaxy_zoo_dir` or `hubble_dir`), with the credentials given by `kaggle_token` (`--kaggle-token`) or Kaggle's default locations. The command line keeps them under the output folder, `<output-dir>/galaxy_zoo` and `<output-dir>/hubble` (and the TNG data in `<output-dir>/tng`), so a run into a new output folder downloads them there.
 
 ### `molecular`
 
@@ -87,6 +87,8 @@ The external source types take their emission from a file instead of a model ([`
 - `external-components`: a table of components, each with `x_pix`/`y_pix` or `ra_deg`/`dec_deg`, a flux (`flux_jy`, `flux` or `intensity`), and either a `channel` or a power-law spectrum (`spectral_index` or `alpha`, at `reference_freq_hz`)
 
 In Python, the FITS inputs are given by `external_skymodel_path` and the component table by `external_component_table_path`. A FITS input sets the run's grid from its header (`resolve_cube_geometry`): its size, pixel and frequency axis, with `n_pix` and `n_channels` ignored. A 2D image sets the size and pixel only. The products take the header built from the metadata on that grid; with `external_header_mode="preserve"` the run keeps the input's header instead. `external_header_overrides` sets individual header keywords.
+
+`external_alignment_mode` says how an input whose shape differs from the run's grid is brought onto it. With `"observation"` (the default) the input is resampled to the run's channels and pixels (linear interpolation), then cropped about its centre or padded with zeros to the exact shape. With `"preserve"` the input keeps its own shape on every axis the run does not set (`n_pix`, `n_channels`).
 
 On the command line, `--input` gives a sky-model cube, or a folder of them, and each cube is simulated on its own grid: its size, pixel and frequency axis (centre, channel width, channels) come from its header, so `--n-pix` and `--n-channels` are refused with it. A 2D image sets the size and pixel; the metadata gives the channels. A folder from an imaging run (`<ms>/SPW-<n>_FIELD-<m>/`) gives each spectral window's clean-component cube, `wsclean-cube-model.fits`; other folders give every FITS file.
 

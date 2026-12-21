@@ -421,8 +421,8 @@ def simulation_run(
         None,
         "--seed",
         help=(
-            "Base random seed for reproducible simulations. When running multiple "
-            "simulations, each run uses seed + run_index."
+            "Base random seed for reproducible simulations. A run uses seed + row index x "
+            "simulations per row + its repeat, so each row and repeat has its own."
         ),
         rich_help_panel="Advanced",
     ),

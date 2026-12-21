@@ -57,8 +57,20 @@ What the visibilities carry besides white thermal noise is a noise model:
 a named, versioned JSON file made of components, each with its own switch and
 parameters. Released models ship with ALMASim in
 [`services/noise_model/models/`](../src/almasim/services/noise_model/models/)
-(today `alma`, versions 1 to 4; `alma` alone is version 4); a released file
-is never edited, a change is its next version.
+(`alma`, versions 1 to 8; `alma` alone is version 8, `alma@8`); a released
+file is never edited, a change is its next version. A site keeps models of
+its own beside them, in the folder `ALMASIM_NOISE_MODELS` or the site
+profile's `[tools] noise_models` names
+([the team's own models](noise_models.md#the-teams-own-models)); `almasim
+noise show` lists both, each marked `(package)` or `(site)`. A model's
+`description` is a generic label; its `provenance` says what its values were
+set from and what it was validated on.
+
+`almasim simulation` applies no noise model unless `--noise-model` names one.
+[`almasim image round-trip`](imaging.md) simulates with `--noise-model alma`
+by default, every component on; a clean model of real data already holds the
+real calibration errors, so it is usually run with `--noise-without
+calibration`.
 
 ```
 almasim simulation ... --noise-model alma              # the newest alma
@@ -276,9 +288,15 @@ almasim noise promote noise/candidate.json \
     --comparison noise/validation/<sha>/comparison.json                     # models/alma-9.json
 ```
 
-Each command also takes a single MS (`almasim noise extract
-uid___A002_X1.ms.split.cal --spw 31 --field 2 --out noise/`). Reading MSs
-needs python-casacore (the `ms-casacore` extra).
+`noise extract` and `noise fit` also take a single MS in place of a table
+(`almasim noise extract uid___A002_X1.ms.split.cal --spw 31 --field 2 --out
+noise/`; `noise fit` with `--task-dir`, the window's imaging task).
+`noise validate` takes a table, and `--name` narrows it to one window.
+Reading MSs needs python-casacore (the `ms-casacore` extra).
+
+`noise extract`, `noise fit` and `noise validate` exit with status 1 when a
+window fails. With `--allow-partial` they succeed when at least one window
+did; the failed ones stay listed in the step's failures file.
 
 **`noise windows`** writes the windows table and the archive rows of an
 ALMASim imaging run: the finished science windows of its parameters CSV
@@ -298,7 +316,7 @@ pipeline's `cont.dat` line channels among them), `pwv` (the window's PWV, for
 the receiver temperatures and validate) and `task_dir` (the window's ALMASim imaging task, for
 `fit` and `validate`). Windows already measured are skipped on a rerun;
 failures go to `failures.json`. With `--backend slurm` each window is its own
-task on a Slurm worker.
+task on a Slurm worker; a single window runs in the command's own process.
 
 **`noise extract`** measures, from differences of channels (three apart they
 remove the sky; one and two apart they show the correlation of neighbours),
@@ -317,7 +335,8 @@ sampled evenly over the observation, up to `--max-visibilities`, and read in
 chunks. It then writes its report in `--out`: `extract_report.md` gives every
 quantity measured with its unit, meaning and spread across the windows, and
 each window's main values; `extract_measurements.csv` holds every quantity
-of every window (see
+of every window; `extract_report.json` is the report as data, which the
+console shows (see
 [Step 1](noise_models.md#step-1-measure-every-window-noise-extract)).
 `almasim noise report --out noise/` writes them again for an existing
 extraction.
@@ -395,18 +414,33 @@ jackknife, imaged dirty, stays. A window with more than a fifth of its cube's
 channel cleans diverged on either side (`cube.diverged` over `cube.channels`)
 is listed in `diverged_cubes` and left out of the cube's metrics (`cube.*`).
 
+**`noise compare`** judges again what `noise validate` produced, without
+simulating: `almasim noise compare --model noise/candidate.json --windows
+windows.csv --measured noise/ --out noise/ [--criteria file.json]` rewrites
+`validation/<sha>/comparison.json` and exits with status 1 when the model
+does not pass.
+
 **`noise promote`** writes a candidate as the next version of a released
 model, `models/<name>-<n+1>.json` in the working tree, only with a passing
 comparison of that very model (matched by its SHA-256). The pull request that
 adds the file moves `alma` to the new version (runs that name an earlier
-one, such as `alma@1`, keep it) and updates the tests that pin the model's values; if the
-default model changes what runs produce, it is labelled `golden:supersede`
-with a new baseline. The golden simulation runs one case through
-`--noise-model alma@1`, so the noise components' code path is under the gate.
+one, such as `alma@1`, keep it) and updates the tests that pin the model's values.
+The golden simulation runs one case through `--noise-model alma@1`, so the
+noise components' code path is under the gate and a new version leaves the
+golden products as they are; a pull request is labelled `golden:supersede`,
+with a new baseline, when it changes what that case or a run without a
+noise model produces.
+
+With `--site --name <own name>` the candidate goes into the site's models
+folder instead, under a name that is not a released model's, and no pull
+request follows: simulations can name it as soon as it is written, and its
+provenance records who released it and when.
 
 The whole chain, extract to validate, is also one pipeline of jobs:
 `almasim.jobs.pipeline.noise_model_from_windows(folder, windows.csv,
-rows.csv)` returns the four steps, each waiting for the one before it (see
+rows.csv)` returns the four steps, each waiting for the one before it;
+`base=` names the model the candidate starts from (`alma` by default, a
+fixed version or a site model otherwise) (see
 [the guide](noise_models.md#all-of-it-as-one-chain-of-jobs)).
 
 ## What Noise Is Not

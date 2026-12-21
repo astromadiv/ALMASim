@@ -16,6 +16,9 @@ Compute backends live in [`src/almasim/services/compute`](../src/almasim/service
 | `slurm` | `SlurmBackend` | on Dask workers started as Slurm jobs (`dask-jobqueue`) | HPC clusters; see [Slurm Scheduler](slurm_scheduler.md) |
 | `kubernetes` | `KubernetesBackend` | on Dask workers in Kubernetes pods (`dask-kubernetes`) | cluster-native environments |
 
+The `kubernetes` backend needs `dask-kubernetes`, which no extra of the
+package installs: `pip install dask-kubernetes`.
+
 A `local` worker is forked from the run's process, whose other threads may be
 writing (the progress bar's). The worker opens `stdout` and `stderr` streams of
 its own on the same file descriptors: a stream's buffer is copied by the fork
@@ -51,12 +54,19 @@ with create_backend("local", n_workers=8) as backend:
   `visibilities extract`/`unpack`/`calibrate`, `image image-from-ms` and
   `noise extract`/`fit`/`validate` take `--backend sync` or `--backend slurm`
   with the `--slurm-*` options; `predict` takes `--use-slurm`. On `slurm`
-  each task runs on a Dask worker started as a Slurm job.
+  each task runs on a Dask worker started as a Slurm job. The default is
+  `sync`, except for `image image-from-ms` (`slurm`) and `predict`
+  (`--use-slurm`).
 - **Whole commands as Slurm jobs**: `almasim submit` and the
   [web console](console.md) run an entire `almasim` command as one Slurm batch
   job. That is the job layer in [`src/almasim/jobs`](../src/almasim/jobs), not
   a compute backend; a submitted command can still use any backend inside its
-  job.
+  job. A run on Slurm of a command that takes `--backend slurm` gets that
+  backend unless its command line names one; a run on the console's own
+  machine (the server executor) keeps the command's default, so there
+  `image image-from-ms` needs `--backend sync`, which
+  `examples/site-profiles/laptop.toml` gives it
+  ([What the job adds to the command line](console.md#what-the-job-adds-to-the-command-line)).
 
 ## Design goal
 
