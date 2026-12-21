@@ -391,13 +391,17 @@ lists every option.
   cleans the cube a second time inside a mask made from the first pass. A
   channel's own `-auto-mask` sees that channel alone, so the faint parts of
   a line, under 3 sigma in every channel and clear in their sum, are left by
-  the first pass. The channel images are summed, the sum is kept where it is
-  above 3 times its robust noise (1.4826 × MAD) and grown by one beam, and
-  the mask is written as `wsclean-cube-linemask.fits`. The second pass
+  the first pass. The channel images are summed, and the mask is made
+  of the islands of the sum above 3 times its robust noise (1.4826 × MAD)
+  that hold a line: a pixel where the sum is above 5 sigma, or one above 5
+  sigma of its own channel in at least three channels (in every channel, for
+  a cube of fewer). The islands without one are the noise peaks of the sum,
+  thousands of pixels over a wide window, and are left out. The mask is grown
+  by one beam and written as `wsclean-cube-linemask.fits`. The second pass
   (`-continue`, with `-fits-mask` in place of `-auto-mask`) cleans inside it
   from the first pass's model, to the same threshold; a channel model with
   no data (NaN) is zeroed first. The task log gives the mask's pixel count,
-  or says that nothing is above 3 sigma and the cube has one pass. It takes
+  or says that no line is found and the cube has one pass. It takes
   about twice the cube's time; `--no-cube-line-mask` leaves it out.
 - `--uv-contsub` subtracts the continuum from the visibilities before
   imaging, as CASA `uvcontsub` does: ALMASim's own fit, on the task's copy of
