@@ -608,7 +608,7 @@ def test_run_wsclean_task_fits_without_the_pipeline_line_channels(tmp_path, monk
     assert kwargs["ous_index"] == "/tree/ous_index.csv"
     assert (
         "# continuum fit: cont.dat (a.tgz: field F, pipeline window 23 (2 continuum ranges)) "
-        "adds 2 line channels" in log
+        "gives the 2 line channels" in log
     )
     assert "lines in channels 1~1;3~5" in log
 
@@ -846,7 +846,7 @@ def test_self_calibrate_passes_the_pipeline_line_channels_on(tmp_path, monkeypat
         ous_index="ous_index.csv",
     )
     assert "refant DA41, 8 line-free channels" in log
-    assert "# self-calibration cont.dat (uid.ms via ous_index.csv) adds 2 line channels" in log
+    assert "# self-calibration cont.dat (uid.ms via ous_index.csv) gives the 2 line channels" in log
 
 
 @pytest.mark.unit

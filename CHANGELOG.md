@@ -35,6 +35,13 @@ gh pr list --state merged --search "merged:2026-10-01..2026-12-31" --limit 600
 - A round trip's sky model holds what the cube's clean left of the line, so
   the simulated cube shows the line flux the real one does
   (`--sky-residual`).
+- With `--pipeline-line-free` the line-free channels are the ALMA pipeline's
+  `cont.dat` continuum ranges alone, the archive's own continuum bandwidth
+  (ALMASim's search had also removed a quarter of them in X3734_X6a, a noise
+  1.17 times the archive's). The continuum of the windows together is cleaned
+  to the threshold of the delivered image of the windows together; it had
+  taken the first window's, twice as high there, which left a ring of the
+  disk in the residual.
 
 **Documentation and the archive stages**
 

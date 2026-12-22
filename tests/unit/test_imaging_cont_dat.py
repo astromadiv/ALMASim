@@ -291,17 +291,21 @@ def test_pipeline_line_channels_gives_the_reason_it_is_not_used(fake_tables, tmp
 
 
 @pytest.mark.unit
-def test_without_pipeline_lines_keeps_channels_both_call_continuum():
+def test_the_pipelines_continuum_channels_are_the_line_free_ones():
     ours = np.array([1, 1, 0, 1, 1, 1], bool)
+    usable = np.array([1, 1, 1, 1, 1, 0], bool)
     pipeline = np.array([0, 1, 1, 0, 0, 1], bool)
 
-    line_free, info = cont_dat.without_pipeline_lines(ours, pipeline, "a.tgz: field F")
+    line_free, info = cont_dat.pipeline_continuum(ours, usable, pipeline, "a.tgz: field F")
 
+    # Channel 5 is not usable, so it is neither continuum nor a line counted.
     assert list(line_free) == [True, False, False, True, True, False]
     assert info == {"cont_dat": "a.tgz: field F", "cont_dat_line_channels": 2}
-    assert cont_dat.cont_dat_log(info) == "cont.dat (a.tgz: field F) adds 2 line channels"
-    same, info = cont_dat.without_pipeline_lines(ours, None, "no ous_index.csv for x.ms")
+    assert cont_dat.cont_dat_log(info) == "cont.dat (a.tgz: field F) gives the 2 line channels"
+    ours[0] = False  # a line only ALMASim's search finds: cont.dat's continuum all the same
+    assert cont_dat.pipeline_continuum(ours, usable, pipeline, "x")[0][0]
+    same, info = cont_dat.pipeline_continuum(ours, usable, None, "no ous_index.csv for x.ms")
     assert same is ours and info["cont_dat"] == "not used: no ous_index.csv for x.ms"
     assert cont_dat.cont_dat_log(info) == "cont.dat not used: no ous_index.csv for x.ms"
-    _, info = cont_dat.without_pipeline_lines(ours, pipeline[:4], "x")
+    _, info = cont_dat.pipeline_continuum(ours, usable, pipeline[:4], "x")
     assert info["cont_dat"] == "not used: cont.dat gives 4 channels, the window has 6"

@@ -180,6 +180,9 @@ def test_the_image_of_the_windows_together_gives_the_aggregate_beam(
     assert rows["aggregate_bmaj_arcsec"].tolist() == [pytest.approx(0.648)] * 2
     assert rows["aggregate_bmin_arcsec"].tolist() == [pytest.approx(0.54)] * 2
     assert rows["aggregate_bpa_deg"].tolist() == [pytest.approx(-70.0)] * 2
+    # And its clean limits, for the image of the windows together.
+    assert rows["aggregate_niter"].tolist() == [9000] * 2
+    assert rows["aggregate_threshold_jy"].notna().all()
     # Without it the columns are there and empty.
     for path in (root / HEADERS).glob("*.cont.*"):
         path.unlink()

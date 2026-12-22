@@ -80,11 +80,14 @@ CONTINUUM_COLUMNS = {
     "image_bpa_deg": "continuum_bpa_deg",
 }
 
-# The restoring beam of the member's image of all the windows of a field
-# together (``cont``), which ``read_parameters`` puts in every row of that
-# field: the aggregate continuum image is restored with it.
+# The clean limits and the restoring beam of the member's image of all the
+# windows of a field together (``cont``), which ``read_parameters`` puts in
+# every row of that field: the aggregate continuum image is cleaned to them
+# and restored with that beam.
 AGGREGATE_KIND = "cont"
 AGGREGATE_COLUMNS = {
+    "image_niter": "aggregate_niter",
+    "image_threshold_jy": "aggregate_threshold_jy",
     "image_bmaj_arcsec": "aggregate_bmaj_arcsec",
     "image_bmin_arcsec": "aggregate_bmin_arcsec",
     "image_bpa_deg": "aggregate_bpa_deg",
@@ -843,8 +846,9 @@ def read_parameters(root: Path) -> pd.DataFrame:
     per (MS, window, field), from its cube image's CSV, or its ``mfs``
     image's when there is no cube. The clean limits and the beam of its
     ``mfs`` image are in the ``CONTINUUM_COLUMNS`` of the row (empty without
-    an ``mfs`` image), and the beam of the image of its field's windows
-    together (``cont``) in the ``AGGREGATE_COLUMNS`` (empty without one)."""
+    an ``mfs`` image), and the clean limits and beam of the image of its
+    field's windows together (``cont``) in the ``AGGREGATE_COLUMNS`` (empty
+    without one)."""
     paths = parameter_csvs(root)
     if not paths:
         raise ValueError(f"{root}: no per-image parameter CSV; run image fetch-headers first")

@@ -840,9 +840,12 @@ def _aggregate_task(
 ) -> ImagingTask:
     """The task imaging ``windows`` (one field's) together into ``outdir``: the
     first window's continuum command on the finest cell of them all, wide
-    enough for the widest of their images. With ``header_beam`` it restores
-    with the beam of the delivered image of the windows together, where a row
-    has it."""
+    enough for the widest of their images. Where a row has the clean limits
+    of the delivered image of the windows together (``aggregate_niter``,
+    ``aggregate_threshold_jy``) the command takes them: the windows together
+    are deeper than any one of them, so a window's own threshold would leave
+    the faint emission in the residual. With ``header_beam`` it restores with
+    the beam of that delivered image, where a row has it."""
     from almasim.services.imaging.wsclean.command import WSCleanCommand
 
     grids = []
@@ -864,6 +867,13 @@ def _aggregate_task(
         # WSClean's temporary files in the task's own folder: the first window's
         # need not exist (--aggregate-only never makes it).
         joint = joint.with_option("-temp-dir", outdir)
+    for row in rows:
+        threshold = _abs_threshold_arg(image_override(row, "aggregate_threshold_jy"))
+        if threshold:
+            # The limits of one delivered image, both from the row that has its threshold.
+            limits = pd.Series({"image_niter": image_override(row, "aggregate_niter")})
+            joint = joint.with_option(*threshold).with_option("-niter", _image_niter(limits))
+            break
     if header_beam:
         beams = [beam for beam in (beam_arguments(row, "aggregate") for row in rows) if beam]
         if beams:
