@@ -42,6 +42,11 @@ gh pr list --state merged --search "merged:2026-10-01..2026-12-31" --limit 600
   to the threshold of the delivered image of the windows together; it had
   taken the first window's, twice as high there, which left a ring of the
   disk in the residual.
+- The continuum image of the windows together carries the frequency its flux
+  refers to (`EFFFREQ`, the weighted mean of its output channels'): with
+  windows of unequal continuum bandwidth it is not the middle of the band,
+  and two members of 2023.1.00360.L read 10 to 17% above ALMA's `tt0` images
+  for that reason alone (#649).
 
 **Documentation and the archive stages**
 
