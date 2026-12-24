@@ -527,6 +527,18 @@ windows that are one MS each, as a round trip simulates them. With
   frequency (`-fit-spectral-pol 2`), so a source's spectral slope across
   the windows does not stay in the residual. The image WSClean makes of all
   the channels together is kept; the per-channel ones are removed.
+- **The frequency.** The image is the average of the output channels'
+  images, each weighted by its imaging weight, so its flux is the source's
+  at the weighted mean of the channels' frequencies: `EFFFREQ` (Hz) in the
+  header of every product, and "effective frequency of the image" in the
+  log. The frequency axis (`CRVAL3`, `CDELT3`) is the middle and the width
+  of the band the windows span. The two differ when the windows weigh
+  unequally, as when `cont.dat` leaves one window a few line-free channels
+  and another nearly all of its own. With an effective frequency 5% above
+  the middle of the band, a source with a spectral index of 2 is 10%
+  brighter in this image than at the middle of the band, which is where
+  the ALMA pipeline's two-term image (`tt0`) gives its flux. Compare the
+  two at the same frequency, with the source's spectral index.
 - **The grid.** The finest cell of the windows', and as many pixels as the
   widest of their images needs on it.
 - **The clean limits.** The threshold and iteration limit of the delivered
@@ -537,7 +549,8 @@ windows that are one MS each, as a round trip simulates them. With
   `--header-beam` the beam of the delivered image of the windows together
   (`image fetch-headers --kinds mfs,cube,cont`).
 - **The header.** `SPW` is left out (the image is of several windows); the
-  `HISTORY` names the windows imaged and any left out.
+  `HISTORY` names the windows imaged and any left out; `EFFFREQ` is the
+  frequency the image's flux refers to.
 
 `--aggregate-continuum` needs the continuum (not `--no-continuum`) and
 `--single-window-ms`. `clean-quality` assesses a `CONT` folder like any
@@ -804,6 +817,7 @@ ALMA's own pipeline images where ALMA has one:
 | `NEB`, `EBUID01` ... | the execution blocks imaged (all of a member's with `--by-member`) |
 | `NMS`, `MSNAM01` ... | the MeasurementSets imaged |
 | `ALMASVER` | the ALMASim version |
+| `EFFFREQ` | in the continuum image of the windows together, the weighted mean frequency (Hz) of its output channels: the frequency its flux refers to |
 | `HISTORY` | after WSClean's own record of its command line, each step of the task in the order it ran (`ALMASim: ...`): the window's extraction (a member's combination of its execution blocks), the continuum subtraction from the visibilities (with `--pipeline-line-free`, what `cont.dat` added to its line channels), and every WSClean command (self-calibration rounds included), with the task folder's paths written relative to it |
 
 The OUS UIDs come from the delivery tree's `ous_index.csv`

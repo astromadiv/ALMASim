@@ -543,3 +543,61 @@ def test_member_windows_are_labelled_lsrk(tmp_path, stubbed, monkeypatch):
         casa_data="/casa",
     )
     assert state["frames"] == {"LSRK"}
+
+
+def _plane(path: Path, frequency: float | None, weight: float | None) -> Path:
+    """A one-pixel channel image with WSClean's frequency and weight cards."""
+    from astropy.io import fits
+
+    header = fits.Header()
+    if frequency is not None:
+        header["CRVAL3"] = frequency
+    if weight is not None:
+        header["WSCIMGWG"] = weight
+    fits.PrimaryHDU(data=[[0.0]], header=header).writeto(path)
+    return path
+
+
+def test_the_effective_frequency_is_the_channels_weighted_mean(tmp_path):
+    # A narrow window weighs little: the image is the source at the wide one's frequency.
+    planes = [_plane(tmp_path / "a.fits", 93e9, 1.0), _plane(tmp_path / "b.fits", 107e9, 6.0)]
+    assert aggregate.effective_frequency(planes) == pytest.approx(105e9)
+    assert aggregate.effective_frequency([]) is None
+    assert aggregate.effective_frequency([_plane(tmp_path / "c.fits", 93e9, 0.0)]) is None
+    assert aggregate.effective_frequency([_plane(tmp_path / "d.fits", 93e9, None)]) is None
+    assert aggregate.effective_frequency([_plane(tmp_path / "e.fits", None, 1.0)]) is None
+    empty = tmp_path / "f.fits"
+    empty.write_bytes(b"")
+    assert aggregate.effective_frequency([empty]) is None
+
+
+def test_the_images_of_the_windows_together_carry_their_effective_frequency(
+    tmp_path, stubbed, monkeypatch
+):
+    from astropy.io import fits
+
+    ran, _ = stubbed
+    weights = {0: (336e9, 1.0), 1: (338.5e9, 1.0), 2: (350e9, 2.0)}
+
+    def run(self, cmd, log):
+        ran.append(list(cmd))
+        folder = Path(cmd[cmd.index("-name") + 1]).parent
+        for product in ("image", "residual"):
+            _plane(folder / f"wsclean-MFS-{product}.fits", 343e9, None)
+            for channel, (frequency, weight) in weights.items():
+                _plane(folder / f"wsclean-{channel:04d}-{product}.fits", frequency, weight)
+        return 1
+
+    monkeypatch.setattr(aggregate.TaskRun, "run", run)
+    out = tmp_path / "CONT_FIELD-4"
+    _run(out, _windows(13, 15, 19))
+    expected = (336e9 + 338.5e9 + 2 * 350e9) / 4
+    for name in ("wsclean-image.fits", "wsclean-residual.fits"):
+        header = fits.getheader(out / name)
+        assert header[aggregate.EFFECTIVE_FREQUENCY_KEY] == pytest.approx(expected)
+        assert header["CRVAL3"] == 343e9, "the frequency axis keeps the band WSClean wrote"
+    assert not list(out.glob("wsclean-0*.fits"))
+    assert (
+        "effective frequency of the image: 343.625000 GHz"
+        in markers.imaging_log_path(out).read_text()
+    )

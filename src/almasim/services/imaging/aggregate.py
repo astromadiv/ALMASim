@@ -55,6 +55,10 @@ AGGREGATE_NAME = "CONT"
 _MFS = "wsclean-MFS-"
 # Terms of the polynomial each clean component is fitted with over frequency.
 SPECTRAL_TERMS = 2
+# The header card with the frequency the image's flux refers to, and WSClean's
+# card with the weight an output channel has in the image of all of them.
+EFFECTIVE_FREQUENCY_KEY = "EFFFREQ"
+_CHANNEL_WEIGHT_KEY = "WSCIMGWG"
 
 
 def aggregate_directory(window_directory: Path, spw: int) -> Path:
@@ -87,6 +91,43 @@ def division_frequencies(edges: Sequence[tuple[float, float]]) -> list[float]:
         else:
             bands.append([low, high])
     return [(left[1] + right[0]) / 2 for left, right in zip(bands, bands[1:], strict=False)]
+
+
+def effective_frequency(planes: Sequence[str | os.PathLike[str]]) -> float | None:
+    """The frequency (Hz) the image of all the output channels refers to.
+
+    WSClean's image of the channels together is their average weighted by
+    each channel's imaging weight, so its flux is the source's at the weighted
+    mean of the channels' frequencies, not at the middle of the band its
+    frequency axis spans: a window with few line-free channels weighs little.
+    ``planes`` are the per-channel images; None when one of them cannot be
+    read or lacks its frequency or its weight, or the weights sum to zero.
+    """
+    from astropy.io import fits
+
+    total = weighted = 0.0
+    for plane in planes:
+        try:
+            header = fits.getheader(plane)
+        except (OSError, ValueError):  # the image stands without the card
+            return None
+        frequency, weight = header.get("CRVAL3"), header.get(_CHANNEL_WEIGHT_KEY)
+        if frequency is None or weight is None:
+            return None
+        total += float(weight)
+        weighted += float(weight) * float(frequency)
+    return weighted / total if total > 0 else None
+
+
+def write_effective_frequency(path: str | os.PathLike[str], frequency_hz: float) -> None:
+    """Record ``frequency_hz`` in the header of the FITS at ``path``."""
+    from astropy.io import fits
+
+    with fits.open(path, mode="update", memmap=True) as hdus:
+        hdus[0].header[EFFECTIVE_FREQUENCY_KEY] = (
+            float(frequency_hz),
+            "[Hz] weighted mean frequency of the image",
+        )
 
 
 def joint_commands(
@@ -381,10 +422,17 @@ def run_aggregate_continuum_task(  # noqa: C901
         # leaves one set per output channel beside it.
         for mfs in sorted(out.glob(f"{_MFS}*.fits")):
             mfs.replace(out / mfs.name.replace(_MFS, "wsclean-", 1))
+        # The channels' weights are in their own images only: read before removing them.
+        effective = effective_frequency(sorted(out.glob("wsclean-[0-9][0-9][0-9][0-9]-image.fits")))
         for plane in out.glob("wsclean-[0-9][0-9][0-9][0-9]-*.fits"):
             plane.unlink(missing_ok=True)
         if not (out / IMAGE_FILENAME).is_file():
             raise task.fail(f"WSClean exited 0 but wrote no {IMAGE_FILENAME} under {out}", 0)
+        if effective is not None:
+            for path in sorted(out.glob("*.fits")):
+                write_effective_frequency(path, effective)
+            with log_path.open("a", encoding="utf-8") as log:
+                log.write(f"# effective frequency of the image: {effective / 1e9:.6f} GHz\n")
         header = task.header()
         # Member windows are on an LSRK grid; WSClean writes TOPOCENT regardless.
         lsrk = bool(windows) and all(w.get("member_windows") for w in windows)
