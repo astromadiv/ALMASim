@@ -76,7 +76,8 @@ per spectral window and field, on Slurm or in turn. See [Imaging](imaging.md).
   cubes with a second clean pass inside a line mask; continuum subtraction
   in the visibilities, with the line-free channels found by ALMASim, taken
   from ALMA's `cont.dat`, or given; and the continuum of all the windows of
-  a field together, as ALMA's aggregate continuum.
+  a field together, as ALMA's aggregate continuum, with the frequency its
+  flux refers to in the header (`EFFFREQ`).
 - **Self-calibration.** ALMASim's own phase and amplitude self-calibration
   (`--selfcal`), or the replay of the self-calibration ALMA's pipeline
   applied (`image alma-selfcal`).
