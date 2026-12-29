@@ -52,7 +52,7 @@ gh pr list --state merged --search "merged:2026-10-01..2026-12-31" --limit 600
   cubes of 12 GB per window (image, pbcor, pb, model) put the clean models of
   every cycle 11 member near 470 TB, and a compressed model is some two
   hundred times smaller. The simulation's `--input`, the noise fit and the
-  round trip read `wsclean-cube-model.fits.gz`.
+  round trip read `wsclean-cube-model.fits.gz` (#659).
 
 **Documentation and the archive stages**
 
