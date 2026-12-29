@@ -1426,3 +1426,55 @@ def test_a_task_removes_and_compresses_its_cubes_last(tmp_path, monkeypatch):
     )
     assert not (out / "wsclean-cube-model.fits.gz").exists()
     assert (out / "wsclean-cube-model.fits").is_file()
+
+
+@pytest.mark.unit
+def test_compress_and_restore_commands_round_trip_the_cubes(tmp_path):
+    from typer.testing import CliRunner
+
+    from almasim import cli
+
+    task = tmp_path / "run" / "x.ms.split" / "SPW-1"
+    task.mkdir(parents=True)
+    data = np.zeros((1, 4, 8, 8), dtype=np.float32)
+    data[0, 2, 3, 3] = 1.0
+    for name in ("wsclean-cube-model.fits", "wsclean-cube-image.fits", "my.cube.I.fits"):
+        fits.PrimaryHDU(data).writeto(task / name)
+    original = (task / "wsclean-cube-model.fits").read_bytes()
+    runner = CliRunner()
+
+    listed = runner.invoke(cli.app, ["image", "compress", str(tmp_path / "run"), "--dry-run"])
+    assert listed.exit_code == 0 and "Would compress 2 cube(s)" in listed.output
+    assert (task / "wsclean-cube-model.fits").is_file()
+
+    done = runner.invoke(cli.app, ["image", "compress", str(tmp_path / "run"), "--cubes", "model"])
+    assert done.exit_code == 0 and "Compressed 1 cube(s)" in done.output
+    assert sorted(p.name for p in task.iterdir()) == [
+        "my.cube.I.fits",
+        "wsclean-cube-image.fits",
+        "wsclean-cube-model.fits.gz",
+    ]
+    more = runner.invoke(
+        cli.app,
+        [
+            "image",
+            "compress",
+            str(tmp_path / "run"),
+            "--cubes",
+            "image",
+            "--include",
+            "*.cube.I*.fits",
+        ],
+    )
+    assert more.exit_code == 0 and (task / "my.cube.I.fits.gz").is_file()
+
+    back = runner.invoke(cli.app, ["image", "restore", str(tmp_path / "run")])
+    assert back.exit_code == 0 and "Restored 2 cube(s)" in back.output
+    assert (task / "wsclean-cube-model.fits").read_bytes() == original
+    assert (task / "my.cube.I.fits.gz").is_file(), "only the named cubes are restored"
+    one = runner.invoke(cli.app, ["image", "restore", str(task / "my.cube.I.fits.gz")])
+    assert one.exit_code == 0 and (task / "my.cube.I.fits").is_file()
+
+    assert runner.invoke(cli.app, ["image", "restore", str(tmp_path / "run")]).exit_code == 1
+    bad = runner.invoke(cli.app, ["image", "compress", str(tmp_path / "run"), "--cubes", "x"])
+    assert bad.exit_code != 0

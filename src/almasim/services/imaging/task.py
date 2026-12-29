@@ -53,6 +53,7 @@ from almasim.services.imaging.products import (
     SINGLE_WINDOW_PLACEHOLDER,
     TOTAL_RESIDUAL_FILENAME,
     finish_cube_products,
+    product_path,
 )
 from almasim.services.imaging.provenance import Provenance, stamp_fits
 from almasim.services.imaging.selfcal.loop import _selfcal_noise_products, self_calibrate
@@ -571,9 +572,10 @@ def pb_correct_task(
         (IMAGE_FILENAME, PB_FILENAME, PBCOR_FILENAME),
         (CUBE_IMAGE_FILENAME, CUBE_PB_FILENAME, CUBE_PBCOR_FILENAME),
     ):
-        if (out / image).is_file():
+        # An image cube the run compressed is corrected from its compressed copy.
+        if product_path(out, image).is_file():
             corrected[image] = primary_beam_correct(
-                out / image,
+                product_path(out, image),
                 out / pb,
                 out / pbcor,
                 dish_diameter,

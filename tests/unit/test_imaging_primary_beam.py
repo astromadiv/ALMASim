@@ -193,6 +193,17 @@ def test_pb_correct_task_corrects_what_is_there(tmp_path):
     ]
     assert fits.getheader(tmp_path / imaging_products.CUBE_PBCOR_FILENAME)["PBCUTOFF"] == 0.5
 
+    # An image cube the run compressed is corrected as the FITS file is.
+    plain = fits.getdata(tmp_path / imaging_products.CUBE_PBCOR_FILENAME)
+    imaging_products.finish_cube_products(tmp_path, remove=("pbcor", "pb"), compress=("image",))
+    assert not (tmp_path / imaging_products.CUBE_IMAGE_FILENAME).exists()
+    assert imaging_products.CUBE_IMAGE_FILENAME in imaging_task.pb_correct_task(
+        tmp_path, 12.0, cutoff=0.5
+    )
+    np.testing.assert_array_equal(
+        fits.getdata(tmp_path / imaging_products.CUBE_PBCOR_FILENAME), plain
+    )
+
 
 @pytest.mark.unit
 def test_run_wsclean_task_primary_beam_corrects_and_logs(tmp_path, monkeypatch):

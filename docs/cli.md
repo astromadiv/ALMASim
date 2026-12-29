@@ -430,6 +430,8 @@ $ almasim image [OPTIONS] COMMAND [ARGS]...
 * `image-from-ms`: Image every (MS, spectral window) row of a...
 * `clean-quality`: Measure how much source signal the clean...
 * `pb-correct`: Primary-beam correct the images of an...
+* `compress`: Compress the cubes of finished tasks:...
+* `restore`: Restore the cubes 'image compress' or...
 
 ### `almasim image compute-parameters`
 
@@ -740,6 +742,58 @@ $ almasim image pb-correct [OPTIONS] {imaging_parameters} {output_directory}
 **Options**:
 
 * `--cutoff <float range>`: Blank the corrected images where the beam's response is below this.  [default: 0.2; 0.001<=x<=0.999]
+* `--help`: Show this message and exit.
+
+### `almasim image compress`
+
+Compress the cubes of finished tasks: <cube>.fits becomes <cube>.fits.gz.
+
+gzip, lossless: 'image restore' gives the same file back. A clean model,
+mostly zeros, shrinks some two hundred times and an image cube by less
+than half. Every almasim command reads the compressed cubes; it then
+holds a whole cube in memory. image-from-ms --cube-compress does the same
+as each task finishes.
+
+**Usage**:
+
+```console
+$ almasim image compress [OPTIONS] {folder}
+```
+
+**Arguments**:
+
+* `folder`: A cube, a task's folder, an image-from-ms output directory or a delivery tree  [required]
+
+**Options**:
+
+* `--cubes <str>`: Comma-separated cubes to act on: image, pbcor, model, residual, contsub, psf, pb, dirty (default: all of them).
+* `--include <str>`: Glob of other file names to act on as well, such as '*.cube.I*.fits' for products under their delivered names. Repeatable.
+* `--jobs <int range>`: Cubes handled at a time.  [default: 4; x>=1]
+* `--dry-run`: List the cubes and their sizes; change nothing.
+* `--help`: Show this message and exit.
+
+### `almasim image restore`
+
+Restore the cubes 'image compress' or --cube-compress compressed.
+
+<cube>.fits.gz becomes <cube>.fits again, byte for byte.
+
+**Usage**:
+
+```console
+$ almasim image restore [OPTIONS] {folder}
+```
+
+**Arguments**:
+
+* `folder`: A compressed cube, a task's folder, an image-from-ms output directory or a delivery tree  [required]
+
+**Options**:
+
+* `--cubes <str>`: Comma-separated cubes to act on: image, pbcor, model, residual, contsub, psf, pb, dirty (default: all of them).
+* `--include <str>`: Glob of other file names to act on as well, such as '*.cube.I*.fits' for products under their delivered names. Repeatable.
+* `--jobs <int range>`: Cubes handled at a time.  [default: 4; x>=1]
+* `--dry-run`: List the cubes and their sizes; change nothing.
 * `--help`: Show this message and exit.
 
 ## `almasim preview`

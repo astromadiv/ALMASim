@@ -62,7 +62,10 @@ def test_a_folder_gives_each_window_s_model_cube(imaging_run):
 def test_a_compressed_model_cube_is_found_too(imaging_run):
     run, _ = imaging_run
     first = find_input_cubes(run)[0]
-    first.rename(first.with_name(first.name + ".gz"))
+    label = cube_label(first)
+    first = first.rename(first.with_name(first.name + ".gz"))
+    assert cube_label(first) == label
+    assert cube_label(first.with_name("my_cube.fits.gz")) == "my_cube"
     assert sorted(c.name for c in find_input_cubes(run)) == [
         "wsclean-cube-model.fits",
         "wsclean-cube-model.fits",

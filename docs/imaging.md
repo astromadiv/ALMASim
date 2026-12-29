@@ -916,10 +916,34 @@ A name must be of a cube the run makes, and no cube is both removed and
 compressed. The task's log names each cube removed or compressed, with its
 size before and after, and its marker lists the files it is left with. A
 rerun with the same options finds the task done by the first cube of the
-table it keeps. The simulation's `--input`, the noise fit and the round trip
-read a compressed model cube; `clean-quality`, `pb-correct` and the noise
-measurements read the image and residual cubes as FITS files, so keep those
-uncompressed for them.
+table it keeps.
+
+`image compress` and `image restore` do the same to the cubes of tasks that
+have finished, and undo it:
+
+```bash
+# what would be compressed, and how large it is
+almasim image compress /data/deliveries --dry-run
+# the models and the primary beams of every task under the folder, four at a time
+almasim image compress /data/deliveries --cubes model,pb --jobs 4
+# back to the FITS files, byte for byte
+almasim image restore /data/deliveries --cubes model
+```
+
+The folder is one cube, a task's folder, an `image-from-ms` output directory
+or a delivery tree, where the members' `images/` folders are searched.
+`--cubes` takes the names of the table (all of them by default) and
+`--include` globs of other file names, such as `'*.cube.I*.fits'` for
+products under their delivered names. A cube is replaced only once its other
+form is written whole, so an interrupted command leaves every cube readable.
+
+Every command that reads a task's cubes reads the compressed ones as it reads
+the FITS files: the simulation's `--input`, `clean-quality`, `pb-correct`,
+the noise fit and its image statistics, and the round trip, whose products
+keep the `.gz` under their delivered names. A FITS file is read a channel at
+a time from the disk; a compressed cube is decompressed whole into memory, so
+a command that reads a 20 GB cube needs that much memory for each compressed
+cube it opens, and a few minutes to decompress it.
 
 ## Web console
 

@@ -108,6 +108,9 @@ def match_input_cubes(
 def cube_label(cube: Path) -> str:
     """A short name for a cube: its MeasurementSet and spectral window when an
     imaging run made it (``uid___A002_X113d9b7_Xb670_SPW-31_FIELD-2``), else its stem."""
-    if cube.name == MODEL_CUBE and cube.parent.parent.name.endswith(".ms.split"):
+    if cube.name in (MODEL_CUBE, MODEL_CUBE + ".gz") and cube.parent.parent.name.endswith(
+        ".ms.split"
+    ):
         return f"{cube.parent.parent.name.removesuffix('.ms.split')}_{cube.parent.name}"
-    return cube.stem
+    # cube.fits.gz is "cube", as cube.fits is.
+    return Path(cube.name.removesuffix(".gz")).stem

@@ -95,6 +95,47 @@ def compress_file(path: Path) -> Path:
     return target
 
 
+def restore_file(path: Path) -> Path:
+    """Replace ``<name>.gz`` with ``<name>``; the compressed copy goes once the file is whole."""
+    target = path.with_name(path.name.removesuffix(COMPRESSED_SUFFIX))
+    partial = target.with_name(target.name + ".part")
+    with gzip.open(path, "rb") as packed, partial.open("wb") as plain:
+        shutil.copyfileobj(packed, plain, 16 * 1024 * 1024)
+    partial.replace(target)
+    path.unlink()
+    return target
+
+
+def find_cube_files(
+    root: str | os.PathLike[str],
+    cubes: Sequence[str] = tuple(CUBE_FILES),
+    *,
+    compressed: bool = False,
+    include: Sequence[str] = (),
+) -> list[Path]:
+    """The cubes under ``root`` to compress, or with ``compressed`` to restore.
+
+    ``root`` is a file (taken as it is), a task's folder, a run's, or a
+    delivery tree, where only the members' ``images/`` folders are searched.
+    ``cubes`` are ``CUBE_FILES`` names; ``include`` adds globs of other file
+    names, such as ``*.cube.I*.fits`` for products under their delivered
+    names. A file whose other form is being written (``.part``) is left out.
+    """
+    from almasim.services.archive.delivery import IMAGES_FOLDER, INDEX_FILENAME
+
+    root = Path(root)
+    suffix = COMPRESSED_SUFFIX if compressed else ""
+    if root.is_file():
+        return [root] if root.name.endswith(COMPRESSED_SUFFIX) == compressed else []
+    tops = [root]
+    if (root / INDEX_FILENAME).is_file():
+        tops = sorted(root.glob(f"*/science_goal.*/group.*/member.*/{IMAGES_FOLDER}"))
+    patterns = [CUBE_FILES[name] + suffix for name in cubes]
+    patterns += [glob.removesuffix(COMPRESSED_SUFFIX) + suffix for glob in include]
+    found = {path for top in tops for pattern in patterns for path in top.rglob(pattern)}
+    return sorted(path for path in found if path.is_file())
+
+
 def finish_cube_products(
     output_dir: str | os.PathLike[str],
     remove: Sequence[str] = (),

@@ -18,6 +18,7 @@ from typing import Any
 
 import numpy as np
 
+from ..imaging.products import product_path
 from ..imaging.stats import robust_sigma
 
 INNER = 0.4
@@ -34,7 +35,7 @@ def image_noise_stats(task: str | Path) -> dict[str, float]:
         _flatten("q", {"continuum": q.get("continuum", {}), "cube": q.get("cube", {})}, out)
     if (task / "wsclean-residual.fits").exists():
         _flatten("cont", continuum_stats(task), out)
-    if (task / "wsclean-cube-residual.fits").exists():
+    if product_path(task, "wsclean-cube-residual.fits").exists():
         _flatten("cube", cube_stats(task), out)
     return out
 
@@ -55,7 +56,7 @@ def continuum_stats(task: Path) -> dict[str, Any]:
 
 
 def cube_stats(task: Path) -> dict[str, Any]:
-    residual, header = _planes(task / "wsclean-cube-residual.fits")
+    residual, header = _planes(product_path(task, "wsclean-cube-residual.fits"))
     nchan, ny, nx = residual.shape
     keep = np.broadcast_to(_radius((ny, nx)) < INNER, residual.shape).copy()
     mask_path = task / "wsclean-cube-linemask.fits"

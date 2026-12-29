@@ -10,7 +10,7 @@ from typing import Any
 
 import numpy as np
 
-from ..products import CUBE_IMAGE_FILENAME, IMAGE_FILENAME
+from ..products import COMPRESSED_SUFFIX, CUBE_IMAGE_FILENAME, IMAGE_FILENAME
 from .continuum import continuum_quality
 from .cube import cube_quality
 
@@ -27,7 +27,7 @@ def find_task_dirs(root: Path) -> list[Path]:
     from almasim.services.archive.delivery import IMAGES_FOLDER, INDEX_FILENAME
 
     root = Path(root)
-    names = (IMAGE_FILENAME, CUBE_IMAGE_FILENAME)
+    names = (IMAGE_FILENAME, CUBE_IMAGE_FILENAME, CUBE_IMAGE_FILENAME + COMPRESSED_SUFFIX)
     tops = [root]
     if (root / INDEX_FILENAME).is_file():
         tops = sorted(root.glob(f"*/science_goal.*/group.*/member.*/{IMAGES_FOLDER}"))

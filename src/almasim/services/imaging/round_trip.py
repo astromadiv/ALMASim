@@ -44,7 +44,7 @@ import numpy as np
 import pandas as pd
 
 from almasim.services.imaging.member_plan import member_task_name
-from almasim.services.imaging.products import product_path
+from almasim.services.imaging.products import COMPRESSED_SUFFIX, product_path
 
 CUBE_MODEL = "wsclean-cube-model.fits"
 CONTINUUM_MODEL = "wsclean-model.fits"
@@ -118,7 +118,7 @@ def task_product(task: Path, wsclean_name: str) -> Path:
     names_path = task / NAMES_FILE
     names = json.loads(names_path.read_text()) if names_path.is_file() else {}
     for new, old in names.items():
-        if old == wsclean_name and (task / new).is_file():
+        if old in (wsclean_name, wsclean_name + COMPRESSED_SUFFIX) and (task / new).is_file():
             return task / new
     raise FileNotFoundError(f"{task}: no {wsclean_name}")
 
@@ -676,6 +676,11 @@ def _product_names(stem: str, kind: str, tag: str, contsub: bool) -> dict[str, s
     }
     for part in ("model", "residual", "psf", "dirty", "pb", "linemask"):
         names[f"{prefix}{part}.fits"] = f"{base}.{part}.fits"
+    if kind == "cube":
+        # A cube the run compressed keeps its suffix under its product name.
+        names |= {
+            old + COMPRESSED_SUFFIX: new + COMPRESSED_SUFFIX for old, new in list(names.items())
+        }
     return names
 
 
