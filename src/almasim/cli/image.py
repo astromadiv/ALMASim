@@ -1868,7 +1868,7 @@ def _pack_cubes(
             param_hint="--cubes",
         )
     files = find_cube_files(
-        folder.expanduser().absolute(), names, compressed=restore, include=include
+        folder.expanduser().resolve(), names, compressed=restore, include=include
     )
     verb = "restore" if restore else "compress"
     if not files:
