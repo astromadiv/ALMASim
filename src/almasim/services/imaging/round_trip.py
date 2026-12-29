@@ -44,6 +44,7 @@ import numpy as np
 import pandas as pd
 
 from almasim.services.imaging.member_plan import member_task_name
+from almasim.services.imaging.products import product_path
 
 CUBE_MODEL = "wsclean-cube-model.fits"
 CONTINUUM_MODEL = "wsclean-model.fits"
@@ -112,8 +113,8 @@ class WindowResult:
 def task_product(task: Path, wsclean_name: str) -> Path:
     """A task's product by its WSClean name, under that name or the one
     :func:`name_products` gave it."""
-    if (task / wsclean_name).is_file():
-        return task / wsclean_name
+    if product_path(task, wsclean_name).is_file():
+        return product_path(task, wsclean_name)
     names_path = task / NAMES_FILE
     names = json.loads(names_path.read_text()) if names_path.is_file() else {}
     for new, old in names.items():

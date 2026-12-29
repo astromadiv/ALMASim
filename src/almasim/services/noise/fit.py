@@ -37,6 +37,7 @@ from typing import Any
 import numpy as np
 
 from ..imaging.ms_geometry import import_casacore_tables
+from ..imaging.products import product_path
 from ..interferometry.corruptions import CorruptionModel
 from .bandpass_fit import BandpassSums, fit_bandpass
 from .extract import PARALLEL, _correlations, _data_descriptions, _fields, _window
@@ -328,7 +329,7 @@ def model_planes(
         cont = cont * _emission_mask(task_dir)[None]
     distinct = [cont[0]]
     plane_of = np.zeros(len(chan_freq), dtype=int)
-    cube_path = task_dir / "wsclean-cube-model.fits"
+    cube_path = product_path(task_dir, "wsclean-cube-model.fits")
     if line != "none" and cube_path.exists():
         cube, lh = planes(cube_path)
         if cont.shape[-2:] != cube.shape[-2:]:

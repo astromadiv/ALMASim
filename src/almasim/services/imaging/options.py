@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from almasim.services.imaging.products import CUBE_FILES, kept_cube_file
 from almasim.services.imaging.wsclean_plan import CUBE_PRODUCTS, CubeOptions
 
 _LINE_CHANNELS = re.compile(r"\s*(none|\d+(~\d+)?(;\d+(~\d+)?)*)?\s*", re.IGNORECASE)
@@ -43,6 +44,10 @@ class ImagingOptions:
     continuum: bool = True
     cube: CubeOptions | None = None
     cube_products: tuple[str, ...] | None = None
+    # Cubes to delete, and to gzip, once the task has made everything that
+    # reads them (``CUBE_FILES`` names).
+    cube_remove: tuple[str, ...] = ()
+    cube_compress: tuple[str, ...] = ()
     single_window: bool = True
     max_weight: float | None = None
     contsub: bool = False
@@ -81,6 +86,7 @@ class ImagingOptions:
             raise ValueError(
                 "Options that need --cube: --plan-only, --contsub, --uv-contsub, --join-channels"
             )
+        self._validate_cube_finish()
         if self.uv_contsub and self.contsub:
             raise ValueError("--uv-contsub already removes the continuum: drop --contsub")
         self.selfcal.validate(continuum=self.continuum, single_window=self.single_window)
@@ -99,6 +105,39 @@ class ImagingOptions:
         if not self.continuum and self.cube is None:
             raise ValueError("--no-continuum needs --cube: there would be nothing to image")
 
+    def cubes_made(self) -> tuple[str, ...]:
+        """The cubes each task makes, by their ``CUBE_FILES`` names."""
+        if self.cube is None:
+            return ()
+        made = set(self.cube_products or ())
+        made |= {"pbcor", "pb"} if self.pbcor else set()
+        made |= {"contsub"} if self.contsub else set()
+        return tuple(name for name in CUBE_FILES if name in made)
+
+    def cube_marker_file(self) -> str | None:
+        """The cube file a finished task is left with, which shows its cube was made."""
+        return kept_cube_file(self.cubes_made(), self.cube_remove, self.cube_compress)
+
+    def _validate_cube_finish(self) -> None:
+        asked = self.cube_remove + self.cube_compress
+        if not asked:
+            return
+        if self.cube is None:
+            raise ValueError("--cube-remove and --cube-compress need --cube")
+        made = self.cubes_made()
+        absent = sorted(set(asked) - set(made))
+        if absent:
+            raise ValueError(
+                f"--cube-remove and --cube-compress name cubes this run does not make: "
+                f"{', '.join(absent)} (it makes {', '.join(made)}; pbcor and pb come with "
+                "--pbcor, contsub with --contsub)"
+            )
+        both = sorted(set(self.cube_remove) & set(self.cube_compress))
+        if both:
+            raise ValueError(f"--cube-remove and --cube-compress both name {', '.join(both)}")
+        if self.cube_marker_file() is None:
+            raise ValueError("--cube-remove would leave no cube: keep at least one")
+
     def _validate_line_channels(self) -> None:
         if self.line_channels is None:
             return
@@ -115,6 +154,8 @@ class ImagingOptions:
             "single_window": self.single_window,
             "max_weight": self.max_weight,
             "cube_products": self.cube_products,
+            "cube_remove": self.cube_remove,
+            "cube_compress": self.cube_compress,
             "contsub_order": self.contsub_order if self.contsub else None,
             "uv_contsub_order": self.contsub_order if self.uv_contsub else None,
             "pipeline_line_free": self.pipeline_line_free,

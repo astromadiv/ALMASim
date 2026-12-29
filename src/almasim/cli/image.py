@@ -825,6 +825,8 @@ class ImageFromMsOptions:
     velocity_resolution: float
     max_cube_gb: float
     cube_products: str
+    cube_remove: str
+    cube_compress: str
     join_channels: bool
     cube_line_mask: bool
     cube_reorder: bool
@@ -1342,6 +1344,27 @@ def image_from_ms(
         ),
         rich_help_panel="Spectral cube",
     ),
+    cube_remove: str = typer.Option(
+        "",
+        "--cube-remove",
+        help=(
+            "Comma-separated cubes to delete once each task has finished with them: image, "
+            "pbcor, model, residual, contsub, psf, pb, dirty (pbcor and pb are those of "
+            "--pbcor, contsub that of --contsub). The image cube can go once the line mask "
+            "and the primary-beam correction have read it; at least one cube must remain."
+        ),
+        rich_help_panel="Spectral cube",
+    ),
+    cube_compress: str = typer.Option(
+        "",
+        "--cube-compress",
+        help=(
+            "Comma-separated cubes to gzip once each task has finished with them (the same "
+            "names): <cube>.fits becomes <cube>.fits.gz. A clean model, mostly zeros, "
+            "shrinks some two hundred times; an image cube by less than half."
+        ),
+        rich_help_panel="Spectral cube",
+    ),
     # On uid___A002_X10ded83_X6af4 SPW 16 joining cut the stacked line-free
     # residual from 12 % to 8 % of the image but raised the line channels'
     # from 11 % to 30 % (2026-10-17), so it stays opt-in.
@@ -1537,6 +1560,8 @@ def _image_from_ms_options(o: ImageFromMsOptions) -> tuple[ImagingOptions, ExecO
             if o.cube
             else None
         ),
+        cube_remove=tuple(p.strip().lower() for p in o.cube_remove.split(",") if p.strip()),
+        cube_compress=tuple(p.strip().lower() for p in o.cube_compress.split(",") if p.strip()),
         single_window=o.single_window,
         max_weight=o.max_weight if o.max_weight > 0 else None,
         contsub=o.contsub,
@@ -1618,6 +1643,7 @@ def _image_from_ms_tasks(o: ImageFromMsOptions, imaging: ImagingOptions) -> list
         continuum=imaging.continuum,
         cube=imaging.cube,
         cube_products=imaging.cube_products,
+        cube_marker=imaging.cube_marker_file(),
         cube_reorder=o.cube_reorder,
         min_beams_across=o.min_beams_across,
         multiscale=o.multiscale,
@@ -1916,6 +1942,8 @@ def image_set(
         velocity_resolution=0.0,
         max_cube_gb=4.0,
         cube_products=",".join(CUBE_PRODUCTS),
+        cube_remove="",
+        cube_compress="",
         join_channels=False,
         cube_line_mask=True,
         cube_reorder=True,

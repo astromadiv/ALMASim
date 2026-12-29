@@ -78,6 +78,10 @@ per spectral window and field, on Slurm or in turn. See [Imaging](imaging.md).
   from ALMA's `cont.dat`, or given; and the continuum of all the windows of
   a field together, as ALMA's aggregate continuum, with the frequency its
   flux refers to in the header (`EFFFREQ`).
+- **Cubes that fit the disk.** Each cube of a window (image, model,
+  residual, primary-beam corrected, ...) is kept, removed or gzip-compressed
+  by name (`--cube-remove`, `--cube-compress`); a compressed clean model is
+  some two hundred times smaller.
 - **Self-calibration.** ALMASim's own phase and amplitude self-calibration
   (`--selfcal`), or the replay of the self-calibration ALMA's pipeline
   applied (`image alma-selfcal`).

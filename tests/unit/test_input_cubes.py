@@ -59,6 +59,17 @@ def test_a_folder_gives_each_window_s_model_cube(imaging_run):
     assert cube_label(cubes[0]) == f"{EB}_SPW-39_FIELD-9"
 
 
+def test_a_compressed_model_cube_is_found_too(imaging_run):
+    run, _ = imaging_run
+    first = find_input_cubes(run)[0]
+    first.rename(first.with_name(first.name + ".gz"))
+    assert sorted(c.name for c in find_input_cubes(run)) == [
+        "wsclean-cube-model.fits",
+        "wsclean-cube-model.fits",
+        "wsclean-cube-model.fits.gz",
+    ]
+
+
 def test_each_window_matches_the_row_of_its_observation(imaging_run):
     run, metadata = imaging_run
     products = products_csvs_near(metadata / "cycle11.csv")

@@ -1361,3 +1361,68 @@ def test_self_calibrate_keeps_no_gains_when_asked_not_to(tmp_path, monkeypatch):
     assert (
         not (tmp_path / imaging_products.SELFCAL_GAINS_DIRNAME).exists() and "gains kept" not in log
     )
+
+
+@pytest.mark.unit
+def test_a_task_removes_and_compresses_its_cubes_last(tmp_path, monkeypatch):
+    fake = _FakeCubeWsclean()
+    monkeypatch.setattr(subprocess, "Popen", fake)
+    products = ("image", "residual", "model")
+    marker_file = imaging_products.kept_cube_file(products, ("image",), ("model",))
+    assert marker_file == "wsclean-cube-model.fits.gz"
+    (task,), _ = _tasks(
+        tmp_path,
+        cube=cli_image.CubeOptions(),
+        cube_products=products,
+        cube_marker=marker_file,
+        single_window=True,
+    )
+
+    def run():
+        return imaging_task.run_wsclean_task(
+            command=task.command,
+            cube_command=task.cube_command,
+            output_dir=str(task.output_dir),
+            ms_path=str(task.ms_path),
+            spw=task.spw,
+            threads=2,
+            cube_products=products,
+            cube_remove=("image",),
+            cube_compress=("model",),
+        )
+
+    run()
+    out = task.output_dir
+    names = sorted(p.name for p in out.iterdir())
+    assert "wsclean-cube-image.fits" not in names and "wsclean-cube-model.fits" not in names
+    assert "wsclean-cube-model.fits.gz" in names and "wsclean-cube-residual.fits" in names
+    # The compressed cube reads as the FITS it was.
+    assert fits.getdata(out / "wsclean-cube-model.fits.gz").shape == (1, 8, 3, 3)
+    assert imaging_products.product_path(out, "wsclean-cube-model.fits").name.endswith(".gz")
+    marker = json.loads(imaging_markers.imaging_marker_path(out).read_text())
+    assert [Path(p).name for p in marker["images"]] == ["wsclean-image.fits"]
+    log = imaging_markers.imaging_log_path(out).read_text()
+    assert "# wsclean-cube-image.fits: removed" in log
+    assert "# wsclean-cube-model.fits compressed: " in log
+    # The planner counts the task as done by the cube it is left with.
+    assert imaging_markers.is_imaging_complete(out, (imaging_products.IMAGE_FILENAME, marker_file))
+    _, skipped = _tasks(
+        tmp_path,
+        cube=cli_image.CubeOptions(),
+        cube_products=products,
+        cube_marker=marker_file,
+        single_window=True,
+    )
+    assert skipped == 1
+    # A rerun that compresses nothing leaves no compressed cube of the earlier run.
+    imaging_task.run_wsclean_task(
+        command=task.command,
+        cube_command=task.cube_command,
+        output_dir=str(task.output_dir),
+        ms_path=str(task.ms_path),
+        spw=task.spw,
+        threads=2,
+        cube_products=products,
+    )
+    assert not (out / "wsclean-cube-model.fits.gz").exists()
+    assert (out / "wsclean-cube-model.fits").is_file()

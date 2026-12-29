@@ -25,6 +25,24 @@ def test_options_are_frozen_and_picklable():
         (ImagingOptions(cube=CubeOptions(), cube_products=("residual",)), "must include image"),
         (ImagingOptions(cube=CubeOptions(), cube_products=("image", "x")), "unknown: x"),
         (ImagingOptions(contsub=True), "need --cube"),
+        (ImagingOptions(cube_remove=("image",)), "need --cube"),
+        (
+            ImagingOptions(cube=CubeOptions(), cube_products=("image",), cube_remove=("pbcor",)),
+            "does not make: pbcor",
+        ),
+        (
+            ImagingOptions(
+                cube=CubeOptions(),
+                cube_products=("image", "model"),
+                cube_remove=("model",),
+                cube_compress=("model",),
+            ),
+            "both name model",
+        ),
+        (
+            ImagingOptions(cube=CubeOptions(), cube_products=("image",), cube_remove=("image",)),
+            "leave no cube",
+        ),
         (
             ImagingOptions(
                 cube=CubeOptions(), cube_products=("image",), contsub=True, uv_contsub=True
@@ -109,3 +127,19 @@ def test_exec_options_validate():
         ExecOptions(backend="k8s").validate()
     with pytest.raises(ValueError, match="at least 1"):
         ExecOptions(n_jobs=0).validate()
+
+
+def test_the_cube_a_task_is_left_with_marks_it_done():
+    options = ImagingOptions(
+        cube=CubeOptions(),
+        cube_products=("image", "model"),
+        pbcor=True,
+        cube_remove=("image", "pbcor", "pb"),
+        cube_compress=("model",),
+    )
+    options.validate()
+    assert options.cubes_made() == ("image", "pbcor", "model", "pb")
+    assert options.cube_marker_file() == "wsclean-cube-model.fits.gz"
+    assert options.task_kwargs()["cube_remove"] == ("image", "pbcor", "pb")
+    plain = ImagingOptions(cube=CubeOptions(), cube_products=("image",))
+    assert plain.cube_marker_file() == "wsclean-cube-image.fits"

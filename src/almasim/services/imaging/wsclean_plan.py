@@ -601,6 +601,7 @@ def build_imaging_tasks(  # noqa: C901
     continuum: bool = True,
     cube: CubeOptions | None = None,
     cube_products: Sequence[str] | None = None,
+    cube_marker: str | None = None,
     cube_reorder: bool = True,
     min_beams_across: float = 0.0,
     multiscale: bool = False,
@@ -631,7 +632,9 @@ def build_imaging_tasks(  # noqa: C901
     continuum images (``continuum=False``) redoes only the missing cubes;
     ``trust_existing_images`` also accepts a continuum image produced before
     markers existed and writes its marker. ``overwrite_outputs`` redoes
-    everything.
+    everything. ``cube_marker`` names the cube file a finished task is left
+    with when the run removes or compresses its image cube
+    (``ImagingOptions.cube_marker_file``).
 
     With ``aggregate_continuum`` (needs ``continuum`` and ``single_window``)
     every field imaged in two or more windows also gets a task that images
@@ -682,7 +685,9 @@ def build_imaging_tasks(  # noqa: C901
         raise ValueError("Nothing to image: neither the continuum nor a cube was requested")
     if aggregate_continuum and not (continuum and single_window):
         raise ValueError("an aggregate continuum needs the continuum and single-window MSs")
-    required = (IMAGE_FILENAME,) * continuum + (CUBE_IMAGE_FILENAME,) * (cube is not None)
+    required = (IMAGE_FILENAME,) * continuum + (cube_marker or CUBE_IMAGE_FILENAME,) * (
+        cube is not None
+    )
     tasks: list[ImagingTask] = []
     skipped = 0
     # WSClean's -mem is a PERCENTAGE of system memory. Passing the fraction

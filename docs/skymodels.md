@@ -90,7 +90,7 @@ In Python, the FITS inputs are given by `external_skymodel_path` and the compone
 
 `external_alignment_mode` says how an input whose shape differs from the run's grid is brought onto it. With `"observation"` (the default) the input is resampled to the run's channels and pixels (linear interpolation), then cropped about its centre or padded with zeros to the exact shape. With `"preserve"` the input keeps its own shape on every axis the run does not set (`n_pix`, `n_channels`).
 
-On the command line, `--input` gives a sky-model cube, or a folder of them, and each cube is simulated on its own grid: its size, pixel and frequency axis (centre, channel width, channels) come from its header, so `--n-pix` and `--n-channels` are refused with it. A 2D image sets the size and pixel; the metadata gives the channels. A folder from an imaging run (`<ms>/SPW-<n>_FIELD-<m>/`) gives each spectral window's clean-component cube, `wsclean-cube-model.fits`; other folders give every FITS file.
+On the command line, `--input` gives a sky-model cube, or a folder of them, and each cube is simulated on its own grid: its size, pixel and frequency axis (centre, channel width, channels) come from its header, so `--n-pix` and `--n-channels` are refused with it. A 2D image sets the size and pixel; the metadata gives the channels. A folder from an imaging run (`<ms>/SPW-<n>_FIELD-<m>/`) gives each spectral window's clean-component cube, `wsclean-cube-model.fits` (or `.fits.gz`, [compressed](imaging.md#removing-and-compressing-cubes)); other folders give every FITS file.
 
 An input cube's pixels are observed at the cube's own pixel size: the
 interferometer's grid spans 1.5 fields of view over the cube's pixels, so the

@@ -5,6 +5,12 @@ Moved out of archive_imaging.py (MADIV-28 module split).
 
 from __future__ import annotations
 
+import gzip
+import os
+import shutil
+from collections.abc import Sequence
+from pathlib import Path
+
 # WSClean is invoked with ``-name <output_dir>/wsclean`` and a single SPW, so
 # the restored image is always this file.
 IMAGE_FILENAME = "wsclean-image.fits"
@@ -37,6 +43,81 @@ CUBE_PB_FILENAME = f"{CUBE_NAME}-pb.fits"
 
 
 CUBE_PBCOR_FILENAME = f"{CUBE_NAME}-image.pbcor.fits"
+
+
+# Every cube a task may hold, by the name ``--cube-remove`` and
+# ``--cube-compress`` give it. The order is the one in which a kept cube stands
+# for the task's cube (``kept_cube_file``).
+CUBE_FILES = {
+    "image": CUBE_IMAGE_FILENAME,
+    "pbcor": CUBE_PBCOR_FILENAME,
+    "model": f"{CUBE_NAME}-model.fits",
+    "residual": f"{CUBE_NAME}-residual.fits",
+    "contsub": CONTSUB_FILENAME,
+    "psf": f"{CUBE_NAME}-psf.fits",
+    "pb": CUBE_PB_FILENAME,
+    "dirty": f"{CUBE_NAME}-dirty.fits",
+}
+
+
+# A compressed cube is ``<name>.gz``: astropy and CARTA open it as they do the FITS.
+COMPRESSED_SUFFIX = ".gz"
+
+
+def product_path(folder: str | os.PathLike[str], name: str) -> Path:
+    """A task's product ``name``: the file, or its compressed copy when only that exists."""
+    plain = Path(folder) / name
+    packed = plain.with_name(name + COMPRESSED_SUFFIX)
+    return packed if packed.is_file() and not plain.is_file() else plain
+
+
+def kept_cube_file(
+    made: Sequence[str], remove: Sequence[str] = (), compress: Sequence[str] = ()
+) -> str | None:
+    """The file that shows a task's cube was made: the first of ``CUBE_FILES``
+    the task makes (``made``) and keeps, under the name it is left with."""
+    for product, name in CUBE_FILES.items():
+        if product in made and product not in remove:
+            return name + COMPRESSED_SUFFIX * (product in compress)
+    return None
+
+
+def compress_file(path: Path) -> Path:
+    """Replace ``path`` with ``<path>.gz``; the original goes once the copy is whole."""
+    target = path.with_name(path.name + COMPRESSED_SUFFIX)
+    partial = target.with_name(target.name + ".part")
+    # Level 1: a clean model, mostly zeros, shrinks two hundred times at it,
+    # and an image cube gains little from a higher one.
+    with path.open("rb") as source, gzip.open(partial, "wb", compresslevel=1) as packed:
+        shutil.copyfileobj(source, packed, 16 * 1024 * 1024)
+    partial.replace(target)
+    path.unlink()
+    return target
+
+
+def finish_cube_products(
+    output_dir: str | os.PathLike[str],
+    remove: Sequence[str] = (),
+    compress: Sequence[str] = (),
+) -> dict[str, str]:
+    """Remove and compress a finished task's cubes, by their ``CUBE_FILES`` names.
+
+    Returns ``{file name: "removed" | "<bytes before> -> <bytes after>"}`` for
+    the cubes that were there.
+    """
+    out = Path(output_dir)
+    done: dict[str, str] = {}
+    for product in remove:
+        path = out / CUBE_FILES[product]
+        if path.is_file():
+            path.unlink()
+            done[path.name] = "removed"
+    for product in compress:
+        path = out / CUBE_FILES[product]
+        if path.is_file():
+            before = path.stat().st_size
+            done[path.name] = f"{before} -> {compress_file(path).stat().st_size} bytes"
+    return done
 
 
 # Columns ``subtract_uv_continuum`` adds to the per-task single-window MS: the
