@@ -55,6 +55,19 @@ gh pr list --state merged --search "merged:2026-10-01..2026-12-31" --limit 600
   `pb-correct`, the noise fit and the round trip read the compressed cubes;
   `image compress` and `image restore` compress the cubes of finished tasks
   and give them back (#659).
+- In the continuum image of the windows together each window weighs by its
+  line-free bandwidth: the line channels of its fit are flagged before the
+  joint image, where the fitted continuum had filled them and given every
+  window its whole bandwidth. On SPT0402-45 (2023.1.00854.S) the noise goes
+  from 1.08 to 0.99 times that of ALMA's image and the flux from 6% to 4%
+  above it, within 1% of ALMA's own windows at the image's frequency. The
+  task also writes the image, the clean model and the spectral index at the
+  middle of the band (`wsclean-image.tt0.fits`, `wsclean-model.tt0.fits`,
+  `wsclean-alpha.fits`), the counterparts of ALMA's `tt0` and `alpha`
+  products. On two fields of 2023.1.00360.L, where ALMA's image is a `tt0`
+  at 101 GHz and the averaged image sits at 106 GHz, the image at the middle
+  of the band is 3 to 5% above ALMA's, against 12 to 17% for the averaged
+  image (#660).
 
 **Documentation and the archive stages**
 

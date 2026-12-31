@@ -76,8 +76,10 @@ per spectral window and field, on Slurm or in turn. See [Imaging](imaging.md).
   cubes with a second clean pass inside a line mask; continuum subtraction
   in the visibilities, with the line-free channels found by ALMASim, taken
   from ALMA's `cont.dat`, or given; and the continuum of all the windows of
-  a field together, as ALMA's aggregate continuum, with the frequency its
-  flux refers to in the header (`EFFFREQ`).
+  a field together, as ALMA's aggregate continuum: each window weighted by
+  its line-free bandwidth, the frequency the flux refers to in the header
+  (`EFFFREQ`), and beside it the image, the clean model and the spectral
+  index at the middle of the band (`tt0`, `alpha`).
 - **Cubes that fit the disk.** Each cube of a window (image, model,
   residual, primary-beam corrected, ...) is kept, removed or gzip-compressed
   by name (`--cube-remove`, `--cube-compress`); a compressed clean model is

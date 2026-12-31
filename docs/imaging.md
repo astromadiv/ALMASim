@@ -20,7 +20,7 @@ Imaging code lives in [`src/almasim/services/imaging`](../src/almasim/services/i
 | `cube.py` | the channel images stacked into cubes, and the cube's line mask |
 | `uv_contsub.py`, `continuum.py` | the continuum fitted to the visibilities and subtracted, the line-channel search, the image-plane subtraction |
 | `selfcal/`, `primary_beam.py` | self-calibration (ALMASim's own and the replay of ALMA's), primary-beam correction |
-| `aggregate.py` | the continuum image of a field's windows together |
+| `aggregate.py`, `band_centre.py` | the continuum image of a field's windows together; that image, its model and its spectral index at the middle of the band |
 | `round_trip.py` | a member's round trip through the simulator, and its products' names |
 | `cont_dat.py` | the ALMA pipeline's line channels (`cont.dat`) for `--pipeline-line-free` |
 | `provenance.py` | the OUSs, execution blocks and WSClean commands in every product's FITS header |
@@ -497,8 +497,12 @@ for one execution block), with the products' names of a window task
 (`wsclean-image.fits`, `wsclean-residual.fits`, `wsclean-model.fits`,
 `wsclean-psf.fits`, and with `--pbcor` `wsclean-pb.fits` and
 `wsclean-image.pbcor.fits`) and its own `CONT[_<field>].done`, `.failed` and
-`.log`. A field with a single window gets none: that window's image is its
-continuum.
+`.log`. With more than one output channel it also writes the image, the
+model and the spectral index at the middle of the band
+(`wsclean-image.tt0.fits`, with `--pbcor` `wsclean-image.tt0.pbcor.fits`,
+`wsclean-model.tt0.fits` and `wsclean-alpha.fits`; see "The middle of the
+band" below). A field with a single window gets none: that window's image
+is its continuum.
 
 Rows of the CSV that share an `aggregate_group` value are imaged together
 whatever MS each is of, in `CONT_<group>` directly under the output folder:
@@ -513,7 +517,12 @@ windows that are one MS each, as a round trip simulates them. With
   of order `--contsub-order` per visibility, the fit `--uv-contsub` makes
   for a window's cube; with `--pipeline-line-free` over the channels the
   pipeline's `cont.dat` calls continuum), and the image is made from the fitted
-  continua, so the windows' lines stay out of it. A window with too few
+  continua over the line-free channels alone: the line channels of each
+  window's fit are flagged in its MS. The windows' lines stay out of the
+  image, and each window weighs in it by its line-free bandwidth, as in the
+  ALMA pipeline's continuum image: the fit carried across a line holds
+  nothing the line-free channels do not, so a window half filled by lines
+  counts for half its bandwidth. A window with too few
   line-free channels for the fit is left out, and the log names it. A row's
   `line_channels` column (as `--line-channels`) gives its window's fit its
   line channels, here and in the window's own task; a row without one takes
@@ -538,9 +547,37 @@ windows that are one MS each, as a round trip simulates them. With
   unequally, as when `cont.dat` leaves one window a few line-free channels
   and another nearly all of its own. With an effective frequency 5% above
   the middle of the band, a source with a spectral index of 2 is 10%
-  brighter in this image than at the middle of the band, which is where
-  the ALMA pipeline's two-term image (`tt0`) gives its flux. Compare the
-  two at the same frequency, with the source's spectral index.
+  brighter in this image than at the middle of the band. This image is the
+  counterpart of the ALMA pipeline's single-term continuum image
+  (`...cont.I.pbcor.fits`), whose flux is at the weighted mean frequency of
+  its own channels.
+- **The middle of the band.** Each clean component carries its two-term
+  polynomial over frequency, and each output channel's model image is that
+  polynomial at the channel's frequency. A two-term polynomial through the
+  channels' models, pixel by pixel, is therefore the model's spectrum, and
+  the task evaluates it at `CRVAL3`:
+  - `wsclean-model.tt0.fits` is the clean model at the middle of the band.
+  - `wsclean-image.tt0.fits` is the averaged image with its cleaned flux
+    moved there: the difference between the model at the middle of the
+    band and the averaged model, convolved with the restoring beam, is
+    added to `wsclean-image.fits`. The residual is the averaged image's,
+    so emission that was not cleaned stays at the effective frequency.
+    `--pbcor` writes `wsclean-image.tt0.pbcor.fits` with the same primary
+    beam.
+  - `wsclean-alpha.fits` is the spectral index at the middle of the band,
+    the model's slope over the model, both convolved with the restoring
+    beam. It is blank where the restored model is below 5 times the
+    residual's noise (`ALPHASNR` in its header), where it would be the
+    ratio of two noisy numbers. With two to four windows it is reliable on
+    bright emission only.
+
+  These are the counterparts of the ALMA pipeline's two-term products
+  (`...cont.I.tt0.pbcor.fits`, `...alpha.fits`), whose flux is at the
+  middle of the band: compare a `tt0` image with `wsclean-image.tt0.fits`,
+  and a single-term one with `wsclean-image.fits`. Their `EFFFREQ` is
+  `CRVAL3`, and the log's "image at the middle of the band" line gives the
+  cleaned flux there as a fraction of the averaged model's. A task with one
+  output channel has no spectrum to evaluate and writes none of them.
 - **The grid.** The finest cell of the windows', and as many pixels as the
   widest of their images needs on it.
 - **The clean limits.** The threshold and iteration limit of the delivered
@@ -552,7 +589,9 @@ windows that are one MS each, as a round trip simulates them. With
   (`image fetch-headers --kinds mfs,cube,cont`).
 - **The header.** `SPW` is left out (the image is of several windows); the
   `HISTORY` names the windows imaged and any left out; `EFFFREQ` is the
-  frequency the image's flux refers to.
+  frequency the image's flux refers to (the weighted mean of the channels'
+  in the averaged products, the middle of the band in the `tt0` and `alpha`
+  ones).
 
 `--aggregate-continuum` needs the continuum (not `--no-continuum`) and
 `--single-window-ms`. `clean-quality` assesses a `CONT` folder like any
@@ -775,6 +814,7 @@ The products are then named after the delivered images
 | Its PSF, dirty cube, primary beam and line mask | `.contsub.psf.fits`, `.contsub.dirty.fits`, `.contsub.pb.fits`, `.contsub.linemask.fits` |
 | A window's continuum image | `<stem>.mfs.I.fits` |
 | The continuum of a field's windows together | `<member>.<field>_sci.spw<list>.cont.I.fits` |
+| Its image, primary-beam corrected image and model at the middle of the band, and its spectral index | `...cont.I.tt0.fits`, `.tt0.pbcor.fits`, `.tt0.model.fits`, `...cont.I.alpha.fits` |
 | A window's cube that keeps its continuum | `<stem>.cube.I.fits` |
 | A simulated window's products | the same with `.sim` after `.I`: `<stem>.cube.I.sim.contsub.fits` |
 | The continuum of the simulated windows together | `<member>.<field>_sci.spw<list>.cont.I.sim.fits` |
@@ -819,7 +859,8 @@ ALMA's own pipeline images where ALMA has one:
 | `NEB`, `EBUID01` ... | the execution blocks imaged (all of a member's with `--by-member`) |
 | `NMS`, `MSNAM01` ... | the MeasurementSets imaged |
 | `ALMASVER` | the ALMASim version |
-| `EFFFREQ` | in the continuum image of the windows together, the weighted mean frequency (Hz) of its output channels: the frequency its flux refers to |
+| `EFFFREQ` | in the continuum image of the windows together, the frequency (Hz) its flux refers to: the weighted mean frequency of its output channels, or, in the products at the middle of the band (`tt0`, `alpha`), `CRVAL3` |
+| `ALPHASNR` | in `wsclean-alpha.fits`, the ratio of the restored model to the residual's noise below which the spectral index is blank |
 | `HISTORY` | after WSClean's own record of its command line, each step of the task in the order it ran (`ALMASim: ...`): the window's extraction (a member's combination of its execution blocks), the continuum subtraction from the visibilities (with `--pipeline-line-free`, what `cont.dat` added to its line channels), and every WSClean command (self-calibration rounds included), with the task folder's paths written relative to it |
 
 The OUS UIDs come from the delivery tree's `ous_index.csv`

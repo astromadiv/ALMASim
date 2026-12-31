@@ -44,7 +44,14 @@ import numpy as np
 import pandas as pd
 
 from almasim.services.imaging.member_plan import member_task_name
-from almasim.services.imaging.products import COMPRESSED_SUFFIX, product_path
+from almasim.services.imaging.products import (
+    ALPHA_FILENAME,
+    COMPRESSED_SUFFIX,
+    TT0_IMAGE_FILENAME,
+    TT0_MODEL_FILENAME,
+    TT0_PBCOR_FILENAME,
+    product_path,
+)
 
 CUBE_MODEL = "wsclean-cube-model.fits"
 CONTINUUM_MODEL = "wsclean-model.fits"
@@ -681,6 +688,12 @@ def _product_names(stem: str, kind: str, tag: str, contsub: bool) -> dict[str, s
         names |= {
             old + COMPRESSED_SUFFIX: new + COMPRESSED_SUFFIX for old, new in list(names.items())
         }
+    else:
+        # Several windows together: the image at the middle of the band, as ALMA names it.
+        names[TT0_IMAGE_FILENAME] = f"{base}.tt0.fits"
+        names[TT0_PBCOR_FILENAME] = f"{base}.tt0.pbcor.fits"
+        names[TT0_MODEL_FILENAME] = f"{base}.tt0.model.fits"
+        names[ALPHA_FILENAME] = f"{base}.alpha.fits"
     return names
 
 

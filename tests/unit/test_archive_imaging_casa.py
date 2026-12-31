@@ -327,6 +327,26 @@ def test_drop_corrected_data(fake_casacore):
 
 
 @pytest.mark.unit
+def test_flag_line_channels_flags_them_in_every_row(fake_casacore):
+    fake_casacore["f.ms"] = ms = _ms(_visibilities())
+    ms.columns["FLAG"][3, 50] = True  # a flag the MS already has stays
+    result = imaging_uv_contsub.flag_line_channels("f.ms", "0~4;30~35", rows_per_chunk=7)
+    assert result == {"flagged_channels": 11, "channels": 64}
+    flagged = ms.columns["FLAG"].all(axis=(0, 2))
+    assert np.flatnonzero(flagged).tolist() == [0, 1, 2, 3, 4, 30, 31, 32, 33, 34, 35]
+    assert ms.columns["FLAG"][3, 50].all() and ms.columns["FLAG"].sum() == 40 * 11 * 2 + 2
+
+    # No line channel, or no row: nothing is written.
+    fake_casacore["g.ms"] = clean = _ms(_visibilities())
+    assert imaging_uv_contsub.flag_line_channels("g.ms", "none") == {"flagged_channels": 0}
+    assert not clean.columns["FLAG"].any()
+    fake_casacore["h.ms"] = _ms(_visibilities()[:0])
+    assert imaging_uv_contsub.flag_line_channels("h.ms", "0~4") == {"flagged_channels": 0}
+    with pytest.raises(ValueError, match="outside the window"):
+        imaging_uv_contsub.flag_line_channels("g.ms", "60~70")
+
+
+@pytest.mark.unit
 def test_selfcal_prepare_selects_line_free_channels_and_the_busiest_antenna(fake_casacore):
     fake_casacore["p.ms"] = ms = _ms(_visibilities())
     ms.columns["FLAG_ROW"][ms.columns["ANTENNA1"] == 0] = True  # antenna 0 mostly flagged
