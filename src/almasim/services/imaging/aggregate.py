@@ -21,6 +21,11 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from almasim.services.imaging.band_centre import (
+    EFFECTIVE_FREQUENCY_KEY,
+    band_centre_note,
+    write_band_centre_products,
+)
 from almasim.services.imaging.cont_dat import cont_dat_log
 from almasim.services.imaging.markers import (
     imaging_failure_marker_path,
@@ -35,10 +40,15 @@ from almasim.services.imaging.ms.single_window import (
     extract_single_window_ms_subprocess,
 )
 from almasim.services.imaging.products import (
+    ALPHA_FILENAME,
     CONTINUUM_COLUMN,
     IMAGE_FILENAME,
+    PB_FILENAME,
     SCRATCH_PLACEHOLDER,
     SINGLE_WINDOW_PLACEHOLDER,
+    TT0_IMAGE_FILENAME,
+    TT0_MODEL_FILENAME,
+    TT0_PBCOR_FILENAME,
 )
 from almasim.services.imaging.provenance import Provenance, stamp_fits
 from almasim.services.imaging.selfcal.loop import self_calibrate
@@ -55,10 +65,12 @@ AGGREGATE_NAME = "CONT"
 _MFS = "wsclean-MFS-"
 # Terms of the polynomial each clean component is fitted with over frequency.
 SPECTRAL_TERMS = 2
-# The header card with the frequency the image's flux refers to, and WSClean's
-# card with the weight an output channel has in the image of all of them.
-EFFECTIVE_FREQUENCY_KEY = "EFFFREQ"
+# WSClean's card with the weight an output channel has in the image of all of
+# them; ``EFFECTIVE_FREQUENCY_KEY`` is the card with the frequency the image's
+# flux refers to.
 _CHANNEL_WEIGHT_KEY = "WSCIMGWG"
+# The products at the middle of the band carry their own frequency.
+_BAND_CENTRE_PRODUCTS = frozenset({TT0_IMAGE_FILENAME, TT0_MODEL_FILENAME, ALPHA_FILENAME})
 
 
 def aggregate_directory(window_directory: Path, spw: int) -> Path:
@@ -99,7 +111,8 @@ def effective_frequency(planes: Sequence[str | os.PathLike[str]]) -> float | Non
     WSClean's image of the channels together is their average weighted by
     each channel's imaging weight, so its flux is the source's at the weighted
     mean of the channels' frequencies, not at the middle of the band its
-    frequency axis spans: a window with few line-free channels weighs little.
+    frequency axis spans: a window with few line-free channels weighs little
+    (its line channels are flagged, ``flag_line_channels``).
     ``planes`` are the per-channel images; None when one of them cannot be
     read or lacks its frequency or its weight, or the weights sum to zero.
     """
@@ -234,8 +247,10 @@ def run_aggregate_continuum_task(  # noqa: C901
     ``fit_order`` (or a window task's ``uv_contsub_order``), its continuum is
     fitted to its visibilities over its line-free channels
     (``subtract_uv_continuum``). With the fit, the joint image is made from
-    the fitted continua, so the windows' lines stay out of it, and a window
-    whose fit is skipped (too few line-free channels) is left out. A window's
+    the fitted continua over the line-free channels alone (the line channels
+    are flagged in the window's MS), so the windows' lines stay out of it and
+    each window weighs by its line-free bandwidth, and a window whose fit is
+    skipped (too few line-free channels) is left out. A window's
     own ``line_channels``, or else the task's (as ``--line-channels``), are the
     line channels of its fit, which then searches for none. Without
     it, every channel of every window is imaged. The other keyword arguments
@@ -243,8 +258,12 @@ def run_aggregate_continuum_task(  # noqa: C901
 
     The products are named as a window task's: ``wsclean-image.fits``,
     ``wsclean-residual.fits``, ``wsclean-model.fits``, ``wsclean-psf.fits``
-    and, with ``pb_dish_diameter``, the primary-beam corrected image.
+    and, with ``pb_dish_diameter``, the primary-beam corrected image. With
+    several output channels the image, the model and the spectral index at
+    the middle of the band are written beside them
+    (``write_band_centre_products``).
     """
+    from almasim.services.imaging.primary_beam import primary_beam_correct
     from almasim.services.imaging.task import pb_correct_task, pb_note
 
     out = Path(output_dir)
@@ -378,6 +397,17 @@ def run_aggregate_continuum_task(  # noqa: C901
                         f"{fit['line_free_channels']} of {fit['usable_channels']} channels, "
                         f"lines in channels {fit['line_ranges'] or 'none'}\n"
                     )
+                    if fit.get("line_ranges"):
+                        # The fit fills the line channels too; left in, the
+                        # window would weigh by its whole bandwidth.
+                        call_in_child(
+                            "almasim.services.imaging.uv_contsub:flag_line_channels",
+                            {"ms_path": str(ms), "line_channels": str(fit["line_ranges"])},
+                            what="flagging of the line channels",
+                            env=wsclean_environment(1),
+                            timeout=timeout,
+                            log_path=log_path,
+                        )
                 kept.append((spw, ms))
             if not kept:
                 raise task.fail("No window has a continuum to image: every fit was skipped")
@@ -410,7 +440,11 @@ def run_aggregate_continuum_task(  # noqa: C901
             note = (
                 f"aggregate continuum of windows {imaged} "
                 f"({len(divisions) + 1} output channel(s)"
-                + (", from the fitted continua)" if data_column else ")")
+                + (
+                    ", from the fitted continua over the line-free channels)"
+                    if data_column
+                    else ")"
+                )
             )
             log.write(f"# {note}\n")
             log.flush()
@@ -422,17 +456,33 @@ def run_aggregate_continuum_task(  # noqa: C901
         # leaves one set per output channel beside it.
         for mfs in sorted(out.glob(f"{_MFS}*.fits")):
             mfs.replace(out / mfs.name.replace(_MFS, "wsclean-", 1))
-        # The channels' weights are in their own images only: read before removing them.
-        effective = effective_frequency(sorted(out.glob("wsclean-[0-9][0-9][0-9][0-9]-image.fits")))
-        for plane in out.glob("wsclean-[0-9][0-9][0-9][0-9]-*.fits"):
+        # The channels' weights and models are in their own images only: read
+        # before removing them.
+        channel = "wsclean-[0-9][0-9][0-9][0-9]-"
+        effective = effective_frequency(sorted(out.glob(f"{channel}image.fits")))
+        centred = None
+        try:
+            centred = write_band_centre_products(
+                out,
+                sorted(out.glob(f"{channel}model.fits")),
+                terms=SPECTRAL_TERMS,
+                effective_frequency=effective,
+            )
+        except (OSError, ValueError, KeyError) as exc:  # the averaged image stands without it
+            with log_path.open("a", encoding="utf-8") as log:
+                log.write(f"# no image at the middle of the band: {exc}\n")
+        for plane in out.glob(f"{channel}*.fits"):
             plane.unlink(missing_ok=True)
         if not (out / IMAGE_FILENAME).is_file():
             raise task.fail(f"WSClean exited 0 but wrote no {IMAGE_FILENAME} under {out}", 0)
-        if effective is not None:
-            for path in sorted(out.glob("*.fits")):
-                write_effective_frequency(path, effective)
-            with log_path.open("a", encoding="utf-8") as log:
+        with log_path.open("a", encoding="utf-8") as log:
+            if effective is not None:
+                for path in sorted(out.glob("*.fits")):
+                    if path.name not in _BAND_CENTRE_PRODUCTS:
+                        write_effective_frequency(path, effective)
                 log.write(f"# effective frequency of the image: {effective / 1e9:.6f} GHz\n")
+            if centred is not None:
+                log.write(f"# {band_centre_note(centred)}\n")
         header = task.header()
         # Member windows are on an LSRK grid; WSClean writes TOPOCENT regardless.
         lsrk = bool(windows) and all(w.get("member_windows") for w in windows)
@@ -450,6 +500,19 @@ def run_aggregate_continuum_task(  # noqa: C901
             with log_path.open("a", encoding="utf-8") as log:
                 for name, info in corrected_images.items():
                     log.write(f"# primary-beam corrected {name}: {pb_note(info)}\n")
+            if (out / TT0_IMAGE_FILENAME).is_file():
+                # The beam is the averaged image's, already written: this copy is dropped.
+                spare = out / (PB_FILENAME + ".tt0")
+                try:
+                    primary_beam_correct(
+                        out / TT0_IMAGE_FILENAME, spare, out / TT0_PBCOR_FILENAME, pb_dish_diameter
+                    )
+                except Exception as exc:
+                    raise task.fail(
+                        f"Could not primary-beam correct {TT0_IMAGE_FILENAME}: {exc}"
+                    ) from exc
+                finally:
+                    spare.unlink(missing_ok=True)
         elapsed = time.time() - started
         write_imaging_marker(
             out,

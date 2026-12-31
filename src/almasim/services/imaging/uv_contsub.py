@@ -177,3 +177,38 @@ def drop_corrected_data(ms_path: str) -> dict[str, object]:
         return {"dropped": dropped}
     finally:
         ms.close()
+
+
+def flag_line_channels(
+    ms_path: str | os.PathLike[str],
+    line_channels: str,
+    rows_per_chunk: int | None = None,
+) -> dict[str, object]:
+    """Flag ``line_channels`` (``0~10;20~30``) in every row of a single-window MS.
+
+    The fitted continuum fills every channel, the line channels too, where it
+    is the fit carried across and holds nothing the line-free channels do not.
+    Flagged there, an image of the fitted continuum grids the line-free
+    channels alone, so the window's weight among several is its line-free
+    bandwidth's.
+    """
+    from casacore.tables import table
+
+    ms = table(str(ms_path), readonly=False, ack=False)
+    try:
+        n_rows = ms.nrows()
+        if not n_rows:
+            return {"flagged_channels": 0}
+        lines = line_channel_mask(line_channels, ms.getcell("FLAG", 0).shape[0])
+        if not lines.any():
+            return {"flagged_channels": 0}
+        if rows_per_chunk is None:
+            rows_per_chunk = _default_rows_per_chunk(ms, "FLAG")
+        for start in range(0, n_rows, rows_per_chunk):
+            n = min(rows_per_chunk, n_rows - start)
+            flag = ms.getcol("FLAG", startrow=start, nrow=n)
+            flag[:, lines, :] = True
+            ms.putcol("FLAG", flag, startrow=start, nrow=n)
+        return {"flagged_channels": int(lines.sum()), "channels": int(lines.size)}
+    finally:
+        ms.close()
