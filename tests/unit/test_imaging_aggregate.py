@@ -243,7 +243,12 @@ def stubbed(monkeypatch):
         spw = int(Path(ms_path).name.split("spw")[1].split(".")[0])
         if spw in state["skipped"]:
             return {"skipped": "2 of 100 channels are line-free"}
-        return {"order": 1, "line_free_channels": 90, "usable_channels": 100, "line_ranges": ""}
+        return {
+            "order": 1,
+            "line_free_channels": 90,
+            "usable_channels": 100,
+            "line_ranges": state.get("line_ranges", {}).get(spw, ""),
+        }
 
     def run(self, cmd, log):
         ran.append(list(cmd))
@@ -355,6 +360,25 @@ def test_a_window_without_a_continuum_fit_is_left_out(tmp_path, stubbed):
     with pytest.raises(RuntimeError, match="every fit was skipped"):
         _run(out, _windows(13, 15, 19), uv_contsub_order=1)
     assert markers.imaging_failure_marker_path(out).is_file()
+
+
+def test_a_windows_line_channels_are_flagged_before_the_joint_image(tmp_path, stubbed):
+    # The fit fills the line channels too: flagged, the window weighs by its
+    # line-free bandwidth in the image of the windows together.
+    ran, state = stubbed
+    state["line_ranges"] = {15: "0~4;81~152"}
+    out = tmp_path / "CONT"
+    _run(out, _windows(13, 15, 19), fit_order=1)
+    assert state["copied"] == [
+        {"ms_path": str(out / "w1.spw15.single.ms"), "line_channels": "0~4;81~152"}
+    ], "a window without line channels is left as it is"
+    assert "from the fitted continua over the line-free channels)" in (
+        markers.imaging_log_path(out).read_text()
+    )
+
+    state["copied"].clear()
+    _run(out, _windows(13, 15, 19))  # no fit: every channel of every window is imaged
+    assert not state["copied"]
 
 
 def test_windows_imaged_together_read_one_data_column(tmp_path, stubbed):
@@ -601,3 +625,113 @@ def test_the_images_of_the_windows_together_carry_their_effective_frequency(
         "effective frequency of the image: 343.625000 GHz"
         in markers.imaging_log_path(out).read_text()
     )
+
+
+def test_the_windows_together_also_give_the_image_at_the_middle_of_the_band(
+    tmp_path, stubbed, monkeypatch
+):
+    import numpy as np
+    from astropy.io import fits
+
+    from almasim.services.imaging.products import (
+        ALPHA_FILENAME,
+        PB_FILENAME,
+        PBCOR_FILENAME,
+        TT0_IMAGE_FILENAME,
+        TT0_MODEL_FILENAME,
+        TT0_PBCOR_FILENAME,
+    )
+
+    ran, _ = stubbed
+    reference = 100e9
+    # One component rising with frequency; the wide upper channel dominates the average.
+    channels = {0: (95e9, 1.0, 0.95), 1: (105e9, 3.0, 1.05)}
+    average = (1.0 * 0.95 + 3.0 * 1.05) / 4.0
+
+    def image(path, frequency, weight, flux, unit):
+        header = fits.Header()
+        for card, value in (
+            ("CTYPE1", "RA---SIN"), ("CRVAL1", 10.0), ("CRPIX1", 17.0), ("CDELT1", -1e-4),
+            ("CTYPE2", "DEC--SIN"), ("CRVAL2", -30.0), ("CRPIX2", 17.0), ("CDELT2", 1e-4),
+            ("CTYPE3", "FREQ"), ("CRVAL3", frequency), ("CRPIX3", 1.0), ("CDELT3", 12e9),
+            ("CTYPE4", "STOKES"), ("CRVAL4", 1.0), ("CRPIX4", 1.0), ("CDELT4", 1.0),
+            ("BMAJ", 5e-4), ("BMIN", 4e-4), ("BPA", 30.0), ("BUNIT", unit),
+        ):  # fmt: skip
+            header[card] = value
+        if weight is not None:
+            header["WSCIMGWG"] = weight
+        data = np.zeros((1, 1, 32, 32), dtype=np.float32)
+        data[0, 0, 16, 16] = flux
+        fits.PrimaryHDU(data, header=header).writeto(path, overwrite=True)
+
+    def run(self, cmd, log):
+        ran.append(list(cmd))
+        folder = Path(cmd[cmd.index("-name") + 1]).parent
+        # The restored image is the averaged model: a peak of its flux (a one-pixel
+        # stand-in for the restored component), and a residual of nothing.
+        image(folder / "wsclean-MFS-image.fits", reference, None, average, "JY/BEAM")
+        image(folder / "wsclean-MFS-model.fits", reference, None, average, "JY/PIXEL")
+        image(folder / "wsclean-MFS-residual.fits", reference, None, 0.0, "JY/BEAM")
+        for channel, (frequency, weight, flux) in channels.items():
+            for product, unit in (("image", "JY/BEAM"), ("model", "JY/PIXEL")):
+                name = f"wsclean-{channel:04d}-{product}.fits"
+                image(folder / name, frequency, weight, flux, unit)
+        return 1
+
+    monkeypatch.setattr(aggregate.TaskRun, "run", run)
+    out = tmp_path / "CONT_FIELD-4"
+    _run(out, _windows(13, 19), pb_dish_diameter=12.0)
+
+    effective = (95e9 + 3 * 105e9) / 4
+    averaged, averaged_header = fits.getdata(out / IMAGE_FILENAME, header=True)
+    centred, centred_header = fits.getdata(out / TT0_IMAGE_FILENAME, header=True)
+    assert averaged_header["EFFFREQ"] == pytest.approx(effective)
+    assert centred_header["EFFFREQ"] == reference == centred_header["CRVAL3"]
+    assert centred.shape == (1, 1, 32, 32)
+    # The component is 1.0 at the middle of the band and 1.025 in the average:
+    # the image at the middle of the band has it 0.025 lower.
+    assert averaged[0, 0, 16, 16] == pytest.approx(average)
+    assert centred[0, 0, 16, 16] == pytest.approx(1.0, abs=1e-6)
+    model = fits.getdata(out / TT0_MODEL_FILENAME)
+    assert model[0, 0, 16, 16] == pytest.approx(1.0) and model.sum() == pytest.approx(1.0)
+    alpha, alpha_header = fits.getdata(out / ALPHA_FILENAME, header=True)
+    # 0.95 at 95 GHz and 1.05 at 105 GHz: d ln S / d ln frequency = 1 at 100 GHz.
+    assert alpha[0, 0, 16, 16] == pytest.approx(1.0, abs=1e-5)
+    assert alpha_header["BUNIT"] == "" and alpha_header["EFFFREQ"] == reference
+    assert np.isnan(alpha[0, 0, 0, 0]), "blank where there is no model"
+    # Both images are primary-beam corrected, with the one beam.
+    corrected, beam = fits.getdata(out / TT0_PBCOR_FILENAME), fits.getdata(out / PB_FILENAME)
+    assert corrected[0, 0, 16, 16] == pytest.approx(1.0 / beam[0, 0, 16, 16], abs=1e-5)
+    assert (out / PBCOR_FILENAME).is_file() and not list(out.glob("wsclean-pb.fits.*"))
+    history = "".join(fits.getheader(out / PB_FILENAME)["HISTORY"])  # wrapped at 72 columns
+    assert history.endswith("of wsclean-image.fits")
+    log = markers.imaging_log_path(out).read_text()
+    assert (
+        "image at the middle of the band: the clean model at 100.000000 GHz, 2 terms "
+        "through 2 output channels; cleaned flux 0.9756 of the averaged model's" in log
+    )
+    assert not list(out.glob("wsclean-0*.fits"))
+
+
+def test_one_output_channel_or_unreadable_models_give_no_image_at_the_middle(
+    tmp_path, stubbed, monkeypatch
+):
+    from almasim.services.imaging.products import TT0_IMAGE_FILENAME
+
+    ran, _ = stubbed
+    out = tmp_path / "CONT_FIELD-4"
+    _run(out, _windows(13, 15, 19))  # the stand-in WSClean leaves one channel's model
+    assert not (out / TT0_IMAGE_FILENAME).exists()
+    assert "middle of the band" not in markers.imaging_log_path(out).read_text()
+
+    def run(self, cmd, log):
+        ran.append(list(cmd))
+        folder = Path(cmd[cmd.index("-name") + 1]).parent
+        for name in ("MFS-image", "MFS-model", "0000-model", "0001-model"):
+            (folder / f"wsclean-{name}.fits").write_bytes(b"")  # nothing astropy can read
+        return 1
+
+    monkeypatch.setattr(aggregate.TaskRun, "run", run)
+    _run(out, _windows(13, 15, 19))
+    assert (out / IMAGE_FILENAME).is_file() and not (out / TT0_IMAGE_FILENAME).exists()
+    assert "# no image at the middle of the band: " in markers.imaging_log_path(out).read_text()
