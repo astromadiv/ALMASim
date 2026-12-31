@@ -30,13 +30,32 @@ logger = logging.getLogger(__name__)
 
 try:
     from dask.distributed import Client
-    from dask_jobqueue.slurm import SLURMCluster
+    from dask_jobqueue.slurm import SLURMCluster, SLURMJob
+    from distributed.core import Status
 
     SLURM_DASK_AVAILABLE = True
 except ImportError:  # pragma: no cover - import guard
     Client = None
     SLURMCluster = None
     SLURM_DASK_AVAILABLE = False
+
+
+def _worker_job_class() -> Any:
+    """The Slurm worker job whose status follows its cancellation.
+
+    dask-jobqueue's ``Job.close`` cancels the Slurm job and leaves the job
+    object's status ``running``. distributed's cluster close asserts that every
+    worker object still alive is closing, closed or failed, so a run whose
+    tasks all finished ends in an ``AssertionError`` whenever a job object has
+    not been garbage collected by then.
+    """
+
+    class ClosedOnCancelJob(SLURMJob):
+        async def close(self) -> None:
+            await super().close()
+            self.status = Status.closed
+
+    return ClosedOnCancelJob
 
 
 # What a dask worker logs when it cannot open a connection to the scheduler.
@@ -315,6 +334,7 @@ class SlurmDaskClusterSingleton:
             "job_script_prologue": job_script_prologue,
             "scheduler_options": scheduler_options,
             "log_directory": log_directory,
+            "job_cls": _worker_job_class(),
             **cluster_kwargs,
         }
         if scheduler_interface:

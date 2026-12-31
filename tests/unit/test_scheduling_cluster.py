@@ -490,3 +490,32 @@ def test_resolve_safe_log_directory_follows_symlinks_out_of_home(monkeypatch, tm
 def test_resolve_safe_log_directory_rejects_bad_values(raw, message):
     with pytest.raises(ValueError, match=message):
         cluster_mod.SlurmDaskClusterSingleton._resolve_safe_log_directory(raw)
+
+
+def test_the_cluster_is_built_with_the_worker_job_that_closes(monkeypatch):
+    monkeypatch.setattr(cluster_mod, "SLURM_DASK_AVAILABLE", True)
+    monkeypatch.setattr(cluster_mod, "SLURMCluster", DummyCluster)
+    monkeypatch.setattr(cluster_mod, "Client", DummyClient)
+
+    instance = cluster_mod.SlurmDaskClusterSingleton.get_instance(node_cores=8, n_jobs=1)
+
+    job_cls = instance.cluster.kwargs["job_cls"]
+    assert issubclass(job_cls, cluster_mod.SLURMJob)
+    assert job_cls.close is not cluster_mod.SLURMJob.close
+
+
+@pytest.mark.skipif(not cluster_mod.SLURM_DASK_AVAILABLE, reason="dask-jobqueue not installed")
+def test_a_cancelled_worker_job_is_closed():
+    """distributed's cluster close asserts that no worker job is still ``running``."""
+    import asyncio
+
+    from distributed.core import Status
+
+    job_cls = cluster_mod._worker_job_class()
+    job = object.__new__(job_cls)  # no scheduler, no job script: only what close() reads
+    job.name, job.job_id, job.cancel_command = "worker-0", None, "scancel"
+    job.status = Status.running
+
+    asyncio.run(job.close())
+
+    assert job.status == Status.closed
