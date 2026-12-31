@@ -80,6 +80,12 @@ per spectral window and field, on Slurm or in turn. See [Imaging](imaging.md).
   its line-free bandwidth, the frequency the flux refers to in the header
   (`EFFFREQ`), and beside it the image, the clean model and the spectral
   index at the middle of the band (`tt0`, `alpha`).
+- **Cubes that fit the disk.** Each cube of a window (image, model,
+  residual, primary-beam corrected, ...) is kept, removed or gzip-compressed
+  by name (`--cube-remove`, `--cube-compress`); a compressed clean model is
+  some two hundred times smaller. `image compress` and `image restore` do it
+  to finished tasks and undo it, and every command reads the compressed
+  cubes.
 - **Self-calibration.** ALMASim's own phase and amplitude self-calibration
   (`--selfcal`), or the replay of the self-calibration ALMA's pipeline
   applied (`image alma-selfcal`).

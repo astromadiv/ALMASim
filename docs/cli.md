@@ -430,6 +430,8 @@ $ almasim image [OPTIONS] COMMAND [ARGS]...
 * `image-from-ms`: Image every (MS, spectral window) row of a...
 * `clean-quality`: Measure how much source signal the clean...
 * `pb-correct`: Primary-beam correct the images of an...
+* `compress`: Compress the cubes of finished tasks:...
+* `restore`: Restore the cubes 'image compress' or...
 
 ### `almasim image compute-parameters`
 
@@ -674,6 +676,8 @@ $ almasim image image-from-ms [OPTIONS] {imaging_parameters} {output_directory}
 * `--velocity-resolution <float range>`: Narrowest cube channel in km/s at the window's reference frequency (0: no limit).  [default: 0.0; x>=0.0]
 * `--max-cube-gb <float range>`: Largest cube per product in GB (32-bit pixels): windows imaged on large grids get fewer, wider channels. Channel counts are divisors of the native count, so every cube channel averages the same number of native channels.  [default: 4.0; x>=0.001]
 * `--cube-products <str>`: Comma-separated cube products to keep: image, residual, psf, model, dirty (default: all five). The others are removed (dirty is not even made).  [default: image,residual,psf,model,dirty]
+* `--cube-remove <str>`: Comma-separated cubes to delete once each task has finished with them: image, pbcor, model, residual, contsub, psf, pb, dirty (pbcor and pb are those of --pbcor, contsub that of --contsub). The image cube can go once the line mask and the primary-beam correction have read it; at least one cube must remain.
+* `--cube-compress <str>`: Comma-separated cubes to gzip once each task has finished with them (the same names): <cube>.fits becomes <cube>.fits.gz. A clean model, mostly zeros, shrinks some two hundred times; an image cube by less than half.
 * `--join-channels / --no-join-channels`: Clean the cube on the sum of its channels (WSClean -join-channels): continuum too faint to clean channel by channel is cleaned too, but narrow lines are cleaned worse. Off by default. Needs --cube.  [default: no-join-channels]
 * `--cube-line-mask / --no-cube-line-mask`: Clean the cube a second time (-continue) inside the line mask of the first pass: where the channels' sum is above 3 sigma, in the islands that are above 5 sigma in the sum or in 3 channels or more. A line's faint parts, below each channel's own auto-mask but clear in the sum, are cleaned too (default; with --cube and --single-window-ms; ~2x the cube time).  [default: cube-line-mask]
 * `--cube-reorder / --cube-no-reorder`: Let WSClean reorder the single-window MS per channel for the cube (default). Without it WSClean re-reads the whole MS for every cube channel: ~25x slower.  [default: cube-reorder]
@@ -738,6 +742,58 @@ $ almasim image pb-correct [OPTIONS] {imaging_parameters} {output_directory}
 **Options**:
 
 * `--cutoff <float range>`: Blank the corrected images where the beam's response is below this.  [default: 0.2; 0.001<=x<=0.999]
+* `--help`: Show this message and exit.
+
+### `almasim image compress`
+
+Compress the cubes of finished tasks: <cube>.fits becomes <cube>.fits.gz.
+
+gzip, lossless: 'image restore' gives the same file back. A clean model,
+mostly zeros, shrinks some two hundred times and an image cube by less
+than half. Every almasim command reads the compressed cubes; it then
+holds a whole cube in memory. image-from-ms --cube-compress does the same
+as each task finishes.
+
+**Usage**:
+
+```console
+$ almasim image compress [OPTIONS] {folder}
+```
+
+**Arguments**:
+
+* `folder`: A cube, a task's folder, an image-from-ms output directory or a delivery tree  [required]
+
+**Options**:
+
+* `--cubes <str>`: Comma-separated cubes to act on: image, pbcor, model, residual, contsub, psf, pb, dirty (default: all of them).
+* `--include <str>`: Glob of other file names to act on as well, such as '*.cube.I*.fits' for products under their delivered names. Repeatable.
+* `--jobs <int range>`: Cubes handled at a time.  [default: 4; x>=1]
+* `--dry-run`: List the cubes and their sizes; change nothing.
+* `--help`: Show this message and exit.
+
+### `almasim image restore`
+
+Restore the cubes 'image compress' or --cube-compress compressed.
+
+<cube>.fits.gz becomes <cube>.fits again, byte for byte.
+
+**Usage**:
+
+```console
+$ almasim image restore [OPTIONS] {folder}
+```
+
+**Arguments**:
+
+* `folder`: A compressed cube, a task's folder, an image-from-ms output directory or a delivery tree  [required]
+
+**Options**:
+
+* `--cubes <str>`: Comma-separated cubes to act on: image, pbcor, model, residual, contsub, psf, pb, dirty (default: all of them).
+* `--include <str>`: Glob of other file names to act on as well, such as '*.cube.I*.fits' for products under their delivered names. Repeatable.
+* `--jobs <int range>`: Cubes handled at a time.  [default: 4; x>=1]
+* `--dry-run`: List the cubes and their sizes; change nothing.
 * `--help`: Show this message and exit.
 
 ## `almasim preview`

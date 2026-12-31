@@ -46,9 +46,11 @@ import pandas as pd
 from almasim.services.imaging.member_plan import member_task_name
 from almasim.services.imaging.products import (
     ALPHA_FILENAME,
+    COMPRESSED_SUFFIX,
     TT0_IMAGE_FILENAME,
     TT0_MODEL_FILENAME,
     TT0_PBCOR_FILENAME,
+    product_path,
 )
 
 CUBE_MODEL = "wsclean-cube-model.fits"
@@ -118,12 +120,12 @@ class WindowResult:
 def task_product(task: Path, wsclean_name: str) -> Path:
     """A task's product by its WSClean name, under that name or the one
     :func:`name_products` gave it."""
-    if (task / wsclean_name).is_file():
-        return task / wsclean_name
+    if product_path(task, wsclean_name).is_file():
+        return product_path(task, wsclean_name)
     names_path = task / NAMES_FILE
     names = json.loads(names_path.read_text()) if names_path.is_file() else {}
     for new, old in names.items():
-        if old == wsclean_name and (task / new).is_file():
+        if old in (wsclean_name, wsclean_name + COMPRESSED_SUFFIX) and (task / new).is_file():
             return task / new
     raise FileNotFoundError(f"{task}: no {wsclean_name}")
 
@@ -681,7 +683,12 @@ def _product_names(stem: str, kind: str, tag: str, contsub: bool) -> dict[str, s
     }
     for part in ("model", "residual", "psf", "dirty", "pb", "linemask"):
         names[f"{prefix}{part}.fits"] = f"{base}.{part}.fits"
-    if kind != "cube":
+    if kind == "cube":
+        # A cube the run compressed keeps its suffix under its product name.
+        names |= {
+            old + COMPRESSED_SUFFIX: new + COMPRESSED_SUFFIX for old, new in list(names.items())
+        }
+    else:
         # Several windows together: the image at the middle of the band, as ALMA names it.
         names[TT0_IMAGE_FILENAME] = f"{base}.tt0.fits"
         names[TT0_PBCOR_FILENAME] = f"{base}.tt0.pbcor.fits"

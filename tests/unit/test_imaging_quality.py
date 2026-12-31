@@ -377,3 +377,22 @@ def test_frequency_axis_finds_freq_anywhere_and_falls_back():
         frequency_axis(fits.Header({"NAXIS": 2}))
     velocity, width = velocity_axis(header)
     assert velocity[1] == 0.0 and width == pytest.approx(2.99792458, rel=1e-6)
+
+
+def test_cube_quality_reads_compressed_cubes(tmp_path):
+    from almasim.services.imaging.products import CUBE_FILES, finish_cube_products
+
+    task = _task(tmp_path, line_mask=True)
+    plain = q.cube_quality(task)
+    finish_cube_products(task, compress=[name for name in CUBE_FILES if name != "contsub"])
+    assert not (task / "wsclean-cube-image.fits").exists()
+    assert (task / "wsclean-cube-image.fits.gz").is_file()
+    packed = q.cube_quality(task)
+    for key in ("channels", "line_channels", "channel_noise_mjy", "line_residual_share"):
+        assert packed[key] == plain[key]
+    assert packed.get("model_flux_jy") == plain.get("model_flux_jy")
+    # clean-quality finds a task that holds only a compressed image cube.
+    (task / "wsclean-image.fits").unlink()
+    from almasim.services.imaging.quality.report import find_task_dirs
+
+    assert find_task_dirs(tmp_path) == [task]

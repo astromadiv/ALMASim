@@ -33,8 +33,10 @@ from almasim.services.imaging.ms.single_window import (
     extract_single_window_ms_subprocess,
 )
 from almasim.services.imaging.products import (
+    COMPRESSED_SUFFIX,
     CONTINUUM_COLUMN,
     CONTSUB_FILENAME,
+    CUBE_FILES,
     CUBE_IMAGE_FILENAME,
     CUBE_NAME,
     CUBE_PB_FILENAME,
@@ -50,6 +52,8 @@ from almasim.services.imaging.products import (
     SELFCAL_GAINS_DIRNAME,
     SINGLE_WINDOW_PLACEHOLDER,
     TOTAL_RESIDUAL_FILENAME,
+    finish_cube_products,
+    product_path,
 )
 from almasim.services.imaging.provenance import Provenance, stamp_fits
 from almasim.services.imaging.selfcal.loop import _selfcal_noise_products, self_calibrate
@@ -83,6 +87,8 @@ def run_wsclean_task(  # noqa: C901
     max_weight: float | None = DEFAULT_MAX_WEIGHT,
     cube_command: Sequence[str] | None = None,
     cube_products: Sequence[str] | None = None,
+    cube_remove: Sequence[str] = (),
+    cube_compress: Sequence[str] = (),
     contsub_order: int | None = None,
     uv_contsub_order: int | None = None,
     pipeline_line_free: bool = False,
@@ -123,6 +129,11 @@ def run_wsclean_task(  # noqa: C901
     continuum-subtracted (``subtract_continuum``) before the task counts as
     done. Only the images this task makes are removed beforehand, so a cube
     task leaves an existing continuum image alone.
+
+    ``cube_remove`` and ``cube_compress`` name cubes (``CUBE_FILES``) to delete
+    and to gzip as the task's last step, after the line mask, the continuum
+    subtraction and the primary-beam correction have read them; the marker
+    lists the files the task is left with.
 
     With ``uv_contsub_order`` (needs ``single_window`` and a cube) the
     continuum is subtracted from the visibilities of the single-window MS
@@ -209,6 +220,10 @@ def run_wsclean_task(  # noqa: C901
     )
     stale_products += [PB_FILENAME, PBCOR_FILENAME] * bool(command)
     stale_products += [CUBE_PB_FILENAME, CUBE_PBCOR_FILENAME] * bool(cube_command)
+    # A cube an earlier run compressed would stand beside this run's own.
+    stale_products += [name + COMPRESSED_SUFFIX for name in CUBE_FILES.values()] * bool(
+        cube_command
+    )
     for name in stale_products:
         (out / name).unlink(missing_ok=True)
     if command:
@@ -396,6 +411,8 @@ def run_wsclean_task(  # noqa: C901
             required=required,
             started=started,
             cube_products=cube_products,
+            cube_remove=cube_remove,
+            cube_compress=cube_compress,
             contsub_order=contsub_order,
             cube_line_mask=bool(cube_line_mask and cube_command),
             after_images=after_images,
@@ -419,6 +436,8 @@ def _run_and_mark(  # noqa: C901
     required: Sequence[str],
     started: float,
     cube_products: Sequence[str] | None = None,
+    cube_remove: Sequence[str] = (),
+    cube_compress: Sequence[str] = (),
     contsub_order: int | None = None,
     cube_line_mask: bool = False,
     after_images: Callable[[], None] | None = None,
@@ -496,6 +515,25 @@ def _run_and_mark(  # noqa: C901
         with log_path.open("a", encoding="utf-8") as log:
             for name, info in corrected.items():
                 log.write(f"# primary-beam corrected {name}: {pb_note(info)}\n")
+    # Last, once nothing more reads the cubes: the marker lists what is left.
+    kept = list(required)
+    if CUBE_IMAGE_FILENAME in required and (cube_remove or cube_compress):
+        try:
+            finished = finish_cube_products(out, cube_remove, cube_compress)
+        except OSError as exc:
+            raise fail(f"Could not remove or compress the cubes: {exc}") from exc
+        with log_path.open("a", encoding="utf-8") as log:
+            for name, note in finished.items():
+                log.write(
+                    f"# {name}: {note}\n" if note == "removed" else f"# {name} compressed: {note}\n"
+                )
+        gone = {CUBE_FILES[product] for product in cube_remove}
+        packed = {CUBE_FILES[product] for product in cube_compress}
+        kept = [
+            name + COMPRESSED_SUFFIX * (name in packed) for name in required if name not in gone
+        ]
+        # A cube-only task whose image cube is removed: its first cube left.
+        kept = kept or sorted(p.name for p in out.glob(f"{CUBE_NAME}-*.fits*"))[:1]
 
     elapsed = time.time() - started
     write_imaging_marker(
@@ -505,9 +543,9 @@ def _run_and_mark(  # noqa: C901
         command=commands[0] if len(commands) == 1 else None,
         commands=commands if len(commands) > 1 else None,
         seconds=elapsed,
-        images=required,
+        images=kept,
     )
-    first = out / required[0]
+    first = out / (kept or required)[0]
     return {
         "ms": task.ms_path,
         "spw": int(task.spw),
@@ -534,9 +572,10 @@ def pb_correct_task(
         (IMAGE_FILENAME, PB_FILENAME, PBCOR_FILENAME),
         (CUBE_IMAGE_FILENAME, CUBE_PB_FILENAME, CUBE_PBCOR_FILENAME),
     ):
-        if (out / image).is_file():
+        # An image cube the run compressed is corrected from its compressed copy.
+        if product_path(out, image).is_file():
             corrected[image] = primary_beam_correct(
-                out / image,
+                product_path(out, image),
                 out / pb,
                 out / pbcor,
                 dish_diameter,

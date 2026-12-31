@@ -47,6 +47,14 @@ gh pr list --state merged --search "merged:2026-10-01..2026-12-31" --limit 600
   windows of unequal continuum bandwidth it is not the middle of the band,
   and two members of 2023.1.00360.L read 10 to 17% above ALMA's `tt0` images
   for that reason alone (#649).
+- `--cube-remove` and `--cube-compress` delete or gzip each cube of a task by
+  name once the task has finished with it, the image cube included: the four
+  cubes of each window (image, pbcor, pb, model) put the clean models of
+  every cycle 11 member near 160 TB, 40 TB a cube, and a compressed model is
+  some two hundred times smaller. The simulation's `--input`, `clean-quality`,
+  `pb-correct`, the noise fit and the round trip read the compressed cubes;
+  `image compress` and `image restore` compress the cubes of finished tasks
+  and give them back (#659).
 - In the continuum image of the windows together each window weighs by its
   line-free bandwidth: the line channels of its fit are flagged before the
   joint image, where the fitted continuum had filled them and given every

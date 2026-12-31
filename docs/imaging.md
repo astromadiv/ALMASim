@@ -379,7 +379,9 @@ lists every option.
   `--plan-only` prints the channel plan and the projected volume without
   imaging. `--cube-products` chooses which of image, residual, psf, model and
   dirty to keep (`image` is always among them; without `dirty` WSClean gets
-  `-no-dirty`). The cube run lets WSClean reorder the visibilities, which
+  `-no-dirty`). `--cube-remove` and `--cube-compress` free the space of the
+  cubes a run does not need ([below](#removing-and-compressing-cubes)). The
+  cube run lets WSClean reorder the visibilities, which
   keeps three files open per channel; `almasim` raises its soft open-file
   limit to the hard one at start-up, and every job it submits inherits that.
   WSClean writes one image per channel: they are stacked into one cube per
@@ -917,6 +919,72 @@ and a summary CSV (`clean-quality.csv` in the root, or `--summary`).
 WSClean stopped a clean for divergence (from the task's log, over every
 pass): a continuum that diverged holds the diverged model in its restored
 image and residual.
+
+### Removing and compressing cubes
+
+A window's cubes are each as large as its image cube: with `--pbcor` and the
+`image` and `model` products a task holds four of them (`image`, `pbcor`,
+`pb`, `model`). Two options act on each cube by name, as the task's last
+step, after the line mask, the continuum subtraction and the primary-beam
+correction have read what they need:
+
+| Name | File |
+| --- | --- |
+| `image` | `wsclean-cube-image.fits` |
+| `pbcor` | `wsclean-cube-image.pbcor.fits` (`--pbcor`) |
+| `model` | `wsclean-cube-model.fits` |
+| `residual` | `wsclean-cube-residual.fits` |
+| `contsub` | `wsclean-cube-image.contsub.fits` (`--contsub`) |
+| `psf` | `wsclean-cube-psf.fits` |
+| `pb` | `wsclean-cube-pb.fits` (`--pbcor`) |
+| `dirty` | `wsclean-cube-dirty.fits` |
+
+- `--cube-remove image,pb` deletes those cubes. Any cube may go, the image
+  cube included, as long as one cube remains.
+- `--cube-compress model` writes `wsclean-cube-model.fits.gz` in place of the
+  FITS file (gzip, lossless). A clean model is mostly zeros and shrinks some
+  two hundred times; an image cube shrinks by less than half. astropy and
+  CARTA open the compressed file as they open the FITS file.
+
+```bash
+# keep only the clean model, compressed, and the primary-beam corrected cube
+almasim image image-from-ms /data/deliveries /data/deliveries --by-member --cube \
+    --cube-products image,model --pbcor \
+    --cube-remove image,pb --cube-compress model
+```
+
+A name must be of a cube the run makes, and no cube is both removed and
+compressed. The task's log names each cube removed or compressed, with its
+size before and after, and its marker lists the files it is left with. A
+rerun with the same options finds the task done by the first cube of the
+table it keeps.
+
+`image compress` and `image restore` do the same to the cubes of tasks that
+have finished, and undo it:
+
+```bash
+# what would be compressed, and how large it is
+almasim image compress /data/deliveries --dry-run
+# the models and the primary beams of every task under the folder, four at a time
+almasim image compress /data/deliveries --cubes model,pb --jobs 4
+# back to the FITS files, byte for byte
+almasim image restore /data/deliveries --cubes model
+```
+
+The folder is one cube, a task's folder, an `image-from-ms` output directory
+or a delivery tree, where the members' `images/` folders are searched.
+`--cubes` takes the names of the table (all of them by default) and
+`--include` globs of other file names, such as `'*.cube.I*.fits'` for
+products under their delivered names. A cube is replaced only once its other
+form is written whole, so an interrupted command leaves every cube readable.
+
+Every command that reads a task's cubes reads the compressed ones as it reads
+the FITS files: the simulation's `--input`, `clean-quality`, `pb-correct`,
+the noise fit and its image statistics, and the round trip, whose products
+keep the `.gz` under their delivered names. A FITS file is read a channel at
+a time from the disk; a compressed cube is decompressed whole into memory, so
+a command that reads a 20 GB cube needs that much memory for each compressed
+cube it opens, and a few minutes to decompress it.
 
 ## Web console
 

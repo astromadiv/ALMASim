@@ -825,6 +825,8 @@ class ImageFromMsOptions:
     velocity_resolution: float
     max_cube_gb: float
     cube_products: str
+    cube_remove: str
+    cube_compress: str
     join_channels: bool
     cube_line_mask: bool
     cube_reorder: bool
@@ -1342,6 +1344,27 @@ def image_from_ms(
         ),
         rich_help_panel="Spectral cube",
     ),
+    cube_remove: str = typer.Option(
+        "",
+        "--cube-remove",
+        help=(
+            "Comma-separated cubes to delete once each task has finished with them: image, "
+            "pbcor, model, residual, contsub, psf, pb, dirty (pbcor and pb are those of "
+            "--pbcor, contsub that of --contsub). The image cube can go once the line mask "
+            "and the primary-beam correction have read it; at least one cube must remain."
+        ),
+        rich_help_panel="Spectral cube",
+    ),
+    cube_compress: str = typer.Option(
+        "",
+        "--cube-compress",
+        help=(
+            "Comma-separated cubes to gzip once each task has finished with them (the same "
+            "names): <cube>.fits becomes <cube>.fits.gz. A clean model, mostly zeros, "
+            "shrinks some two hundred times; an image cube by less than half."
+        ),
+        rich_help_panel="Spectral cube",
+    ),
     # On uid___A002_X10ded83_X6af4 SPW 16 joining cut the stacked line-free
     # residual from 12 % to 8 % of the image but raised the line channels'
     # from 11 % to 30 % (2026-10-17), so it stays opt-in.
@@ -1537,6 +1560,8 @@ def _image_from_ms_options(o: ImageFromMsOptions) -> tuple[ImagingOptions, ExecO
             if o.cube
             else None
         ),
+        cube_remove=tuple(p.strip().lower() for p in o.cube_remove.split(",") if p.strip()),
+        cube_compress=tuple(p.strip().lower() for p in o.cube_compress.split(",") if p.strip()),
         single_window=o.single_window,
         max_weight=o.max_weight if o.max_weight > 0 else None,
         contsub=o.contsub,
@@ -1618,6 +1643,7 @@ def _image_from_ms_tasks(o: ImageFromMsOptions, imaging: ImagingOptions) -> list
         continuum=imaging.continuum,
         cube=imaging.cube,
         cube_products=imaging.cube_products,
+        cube_marker=imaging.cube_marker_file(),
         cube_reorder=o.cube_reorder,
         min_beams_across=o.min_beams_across,
         multiscale=o.multiscale,
@@ -1821,6 +1847,123 @@ def pb_correct(
         raise typer.Exit(code=1)
 
 
+def _pack_cubes(
+    folder: Path, cubes: str, include: list[str], jobs: int, dry_run: bool, *, restore: bool
+) -> None:
+    """Compress, or with ``restore`` decompress, the cubes under ``folder``."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from ..services.imaging.products import (
+        CUBE_FILES,
+        compress_file,
+        find_cube_files,
+        restore_file,
+    )
+
+    names = tuple(p.strip().lower() for p in cubes.split(",") if p.strip()) or tuple(CUBE_FILES)
+    unknown = sorted(set(names) - set(CUBE_FILES))
+    if unknown:
+        raise typer.BadParameter(
+            f"unknown cube(s) {', '.join(unknown)}: choose among {', '.join(CUBE_FILES)}",
+            param_hint="--cubes",
+        )
+    files = find_cube_files(
+        folder.expanduser().resolve(), names, compressed=restore, include=include
+    )
+    verb = "restore" if restore else "compress"
+    if not files:
+        typer.echo(f"No cube to {verb} under {folder}")
+        raise typer.Exit(code=1)
+    before = sum(path.stat().st_size for path in files)
+    if dry_run:
+        for path in files:
+            typer.echo(f"{path}  {path.stat().st_size / 1e9:.2f} GB")
+        typer.echo(f"Would {verb} {len(files)} cube(s), {before / 1e9:.1f} GB")
+        return
+
+    def one(path: Path) -> int:
+        return (restore_file if restore else compress_file)(path).stat().st_size
+
+    after = failed = 0
+    # gzip releases the interpreter lock, so threads compress side by side.
+    with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
+        futures = {pool.submit(one, path): path for path in files}
+        for future in tqdm(futures, desc=verb, unit="cube"):
+            try:
+                after += future.result()
+            except OSError as exc:  # one unreadable cube must not stop the others
+                failed += 1
+                typer.echo(f"  {futures[future]}: {type(exc).__name__}: {exc}", err=True)
+    typer.echo(
+        f"{'Restored' if restore else 'Compressed'} {len(files) - failed} cube(s): "
+        f"{before / 1e9:.1f} GB -> "
+        f"{after / 1e9:.1f} GB; {failed} failed."
+    )
+    if failed:
+        raise typer.Exit(code=1)
+
+
+_CUBES_OPTION = typer.Option(
+    "",
+    "--cubes",
+    help=(
+        "Comma-separated cubes to act on: image, pbcor, model, residual, contsub, psf, pb, "
+        "dirty (default: all of them)."
+    ),
+)
+_INCLUDE_OPTION = typer.Option(
+    [],
+    "--include",
+    help=(
+        "Glob of other file names to act on as well, such as '*.cube.I*.fits' for products "
+        "under their delivered names. Repeatable."
+    ),
+)
+_JOBS_OPTION = typer.Option(4, "--jobs", min=1, help="Cubes handled at a time.")
+_DRY_RUN_OPTION = typer.Option(
+    False, "--dry-run", help="List the cubes and their sizes; change nothing."
+)
+
+
+@image_app.command("compress")
+def compress_cubes(
+    folder: Path = typer.Argument(
+        help="A cube, a task's folder, an image-from-ms output directory or a delivery tree"
+    ),
+    cubes: str = _CUBES_OPTION,
+    include: list[str] = _INCLUDE_OPTION,
+    jobs: int = _JOBS_OPTION,
+    dry_run: bool = _DRY_RUN_OPTION,
+):
+    """Compress the cubes of finished tasks: <cube>.fits becomes <cube>.fits.gz.
+
+    gzip, lossless: 'image restore' gives the same file back. A clean model,
+    mostly zeros, shrinks some two hundred times and an image cube by less
+    than half. Every almasim command reads the compressed cubes; it then
+    holds a whole cube in memory. image-from-ms --cube-compress does the same
+    as each task finishes.
+    """
+    _pack_cubes(folder, cubes, include, jobs, dry_run, restore=False)
+
+
+@image_app.command("restore")
+def restore_cubes(
+    folder: Path = typer.Argument(
+        help="A compressed cube, a task's folder, an image-from-ms output directory or a "
+        "delivery tree"
+    ),
+    cubes: str = _CUBES_OPTION,
+    include: list[str] = _INCLUDE_OPTION,
+    jobs: int = _JOBS_OPTION,
+    dry_run: bool = _DRY_RUN_OPTION,
+):
+    """Restore the cubes 'image compress' or --cube-compress compressed.
+
+    <cube>.fits.gz becomes <cube>.fits again, byte for byte.
+    """
+    _pack_cubes(folder, cubes, include, jobs, dry_run, restore=True)
+
+
 @image_app.command("batch-image", hidden=True)
 def image_set(
     imaging_parameters: Path = typer.Argument(help="Imaging parameter file"),
@@ -1916,6 +2059,8 @@ def image_set(
         velocity_resolution=0.0,
         max_cube_gb=4.0,
         cube_products=",".join(CUBE_PRODUCTS),
+        cube_remove="",
+        cube_compress="",
         join_channels=False,
         cube_line_mask=True,
         cube_reorder=True,

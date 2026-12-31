@@ -23,7 +23,7 @@ from pathlib import Path
 import pandas as pd
 
 MODEL_CUBE = "wsclean-cube-model.fits"
-FITS_SUFFIXES = (".fits", ".fit", ".fts", ".fz")
+FITS_SUFFIXES = (".fits", ".fit", ".fts", ".fz", ".fits.gz")
 # uid___A002_X113d9b7_Xb670 in a path is uid://A002/X113d9b7/Xb670.
 _PATH_UID = re.compile(r"uid___(A\d+)_(X[0-9a-z]+)_(X[0-9a-z]+)", re.IGNORECASE)
 
@@ -49,7 +49,8 @@ def find_input_cubes(path: Path) -> list[Path]:
         return [path]
     if not path.is_dir():
         raise FileNotFoundError(f"{path} is neither a file nor a folder")
-    models = sorted(path.rglob(MODEL_CUBE))
+    # A model cube imaged with --cube-compress model is wsclean-cube-model.fits.gz.
+    models = sorted([*path.rglob(MODEL_CUBE), *path.rglob(MODEL_CUBE + ".gz")])
     if models:
         return models
     return sorted(
@@ -107,6 +108,9 @@ def match_input_cubes(
 def cube_label(cube: Path) -> str:
     """A short name for a cube: its MeasurementSet and spectral window when an
     imaging run made it (``uid___A002_X113d9b7_Xb670_SPW-31_FIELD-2``), else its stem."""
-    if cube.name == MODEL_CUBE and cube.parent.parent.name.endswith(".ms.split"):
+    if cube.name in (MODEL_CUBE, MODEL_CUBE + ".gz") and cube.parent.parent.name.endswith(
+        ".ms.split"
+    ):
         return f"{cube.parent.parent.name.removesuffix('.ms.split')}_{cube.parent.name}"
-    return cube.stem
+    # cube.fits.gz is "cube", as cube.fits is.
+    return Path(cube.name.removesuffix(".gz")).stem

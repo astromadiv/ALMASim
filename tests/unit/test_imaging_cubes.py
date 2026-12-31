@@ -1361,3 +1361,120 @@ def test_self_calibrate_keeps_no_gains_when_asked_not_to(tmp_path, monkeypatch):
     assert (
         not (tmp_path / imaging_products.SELFCAL_GAINS_DIRNAME).exists() and "gains kept" not in log
     )
+
+
+@pytest.mark.unit
+def test_a_task_removes_and_compresses_its_cubes_last(tmp_path, monkeypatch):
+    fake = _FakeCubeWsclean()
+    monkeypatch.setattr(subprocess, "Popen", fake)
+    products = ("image", "residual", "model")
+    marker_file = imaging_products.kept_cube_file(products, ("image",), ("model",))
+    assert marker_file == "wsclean-cube-model.fits.gz"
+    (task,), _ = _tasks(
+        tmp_path,
+        cube=cli_image.CubeOptions(),
+        cube_products=products,
+        cube_marker=marker_file,
+        single_window=True,
+    )
+
+    def run():
+        return imaging_task.run_wsclean_task(
+            command=task.command,
+            cube_command=task.cube_command,
+            output_dir=str(task.output_dir),
+            ms_path=str(task.ms_path),
+            spw=task.spw,
+            threads=2,
+            cube_products=products,
+            cube_remove=("image",),
+            cube_compress=("model",),
+        )
+
+    run()
+    out = task.output_dir
+    names = sorted(p.name for p in out.iterdir())
+    assert "wsclean-cube-image.fits" not in names and "wsclean-cube-model.fits" not in names
+    assert "wsclean-cube-model.fits.gz" in names and "wsclean-cube-residual.fits" in names
+    # The compressed cube reads as the FITS it was.
+    assert fits.getdata(out / "wsclean-cube-model.fits.gz").shape == (1, 8, 3, 3)
+    assert imaging_products.product_path(out, "wsclean-cube-model.fits").name.endswith(".gz")
+    marker = json.loads(imaging_markers.imaging_marker_path(out).read_text())
+    assert [Path(p).name for p in marker["images"]] == ["wsclean-image.fits"]
+    log = imaging_markers.imaging_log_path(out).read_text()
+    assert "# wsclean-cube-image.fits: removed" in log
+    assert "# wsclean-cube-model.fits compressed: " in log
+    # The planner counts the task as done by the cube it is left with.
+    assert imaging_markers.is_imaging_complete(out, (imaging_products.IMAGE_FILENAME, marker_file))
+    _, skipped = _tasks(
+        tmp_path,
+        cube=cli_image.CubeOptions(),
+        cube_products=products,
+        cube_marker=marker_file,
+        single_window=True,
+    )
+    assert skipped == 1
+    # A rerun that compresses nothing leaves no compressed cube of the earlier run.
+    imaging_task.run_wsclean_task(
+        command=task.command,
+        cube_command=task.cube_command,
+        output_dir=str(task.output_dir),
+        ms_path=str(task.ms_path),
+        spw=task.spw,
+        threads=2,
+        cube_products=products,
+    )
+    assert not (out / "wsclean-cube-model.fits.gz").exists()
+    assert (out / "wsclean-cube-model.fits").is_file()
+
+
+@pytest.mark.unit
+def test_compress_and_restore_commands_round_trip_the_cubes(tmp_path):
+    from typer.testing import CliRunner
+
+    from almasim import cli
+
+    task = tmp_path / "run" / "x.ms.split" / "SPW-1"
+    task.mkdir(parents=True)
+    data = np.zeros((1, 4, 8, 8), dtype=np.float32)
+    data[0, 2, 3, 3] = 1.0
+    for name in ("wsclean-cube-model.fits", "wsclean-cube-image.fits", "my.cube.I.fits"):
+        fits.PrimaryHDU(data).writeto(task / name)
+    original = (task / "wsclean-cube-model.fits").read_bytes()
+    runner = CliRunner()
+
+    listed = runner.invoke(cli.app, ["image", "compress", str(tmp_path / "run"), "--dry-run"])
+    assert listed.exit_code == 0 and "Would compress 2 cube(s)" in listed.output
+    assert (task / "wsclean-cube-model.fits").is_file()
+
+    done = runner.invoke(cli.app, ["image", "compress", str(tmp_path / "run"), "--cubes", "model"])
+    assert done.exit_code == 0 and "Compressed 1 cube(s)" in done.output
+    assert sorted(p.name for p in task.iterdir()) == [
+        "my.cube.I.fits",
+        "wsclean-cube-image.fits",
+        "wsclean-cube-model.fits.gz",
+    ]
+    more = runner.invoke(
+        cli.app,
+        [
+            "image",
+            "compress",
+            str(tmp_path / "run"),
+            "--cubes",
+            "image",
+            "--include",
+            "*.cube.I*.fits",
+        ],
+    )
+    assert more.exit_code == 0 and (task / "my.cube.I.fits.gz").is_file()
+
+    back = runner.invoke(cli.app, ["image", "restore", str(tmp_path / "run")])
+    assert back.exit_code == 0 and "Restored 2 cube(s)" in back.output
+    assert (task / "wsclean-cube-model.fits").read_bytes() == original
+    assert (task / "my.cube.I.fits.gz").is_file(), "only the named cubes are restored"
+    one = runner.invoke(cli.app, ["image", "restore", str(task / "my.cube.I.fits.gz")])
+    assert one.exit_code == 0 and (task / "my.cube.I.fits").is_file()
+
+    assert runner.invoke(cli.app, ["image", "restore", str(tmp_path / "run")]).exit_code == 1
+    bad = runner.invoke(cli.app, ["image", "compress", str(tmp_path / "run"), "--cubes", "x"])
+    assert bad.exit_code != 0

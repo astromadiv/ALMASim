@@ -261,6 +261,19 @@ def test_a_product_is_found_under_the_name_it_was_given(tmp_path):
 
 
 @pytest.mark.unit
+def test_a_compressed_cube_is_found_and_keeps_its_suffix_under_its_name(tmp_path):
+    task = _task(tmp_path)
+    (task / trip.CUBE_MODEL).rename(task / (trip.CUBE_MODEL + ".gz"))
+    assert trip.task_product(task, trip.CUBE_MODEL).name == trip.CUBE_MODEL + ".gz"
+
+    names = trip._product_names(STEM, "cube", "", True)
+    assert names[trip.CUBE_MODEL + ".gz"] == f"{STEM}.cube.I.contsub.model.fits.gz"
+    assert trip._rename(task, names, False)
+    (task / trip.NAMES_FILE).is_file()
+    assert trip.task_product(task, trip.CUBE_MODEL).name == f"{STEM}.cube.I.contsub.model.fits.gz"
+
+
+@pytest.mark.unit
 def test_the_simulated_rows_take_the_delivered_images_grid_but_not_its_phase_centre(tmp_path):
     window = trip.Window(tmp_path, 25, "NGC 1", STEM)
     simulated = pd.DataFrame({"filename": ["sim.ms"], "phasecenter_ra_deg": [0.0]})

@@ -14,7 +14,7 @@ import numpy as np
 from ..continuum import line_free_channels
 from ..fits_io import write_fits_atomic
 from ..fits_wcs import beam_pixels, velocity_axis
-from ..products import CUBE_NAME, LINE_MASK_FILENAME, cube_product
+from ..products import CUBE_NAME, LINE_MASK_FILENAME, cube_product, product_path
 from ..provenance import copy_provenance
 from ..stats import moment_mask, robust_sigma
 from .continuum import _plane, _ratio, _source_geometry, divergences
@@ -194,7 +194,10 @@ def cube_quality(task_dir: Path, *, write_moments: bool = True) -> dict[str, Any
     """Cube statistics (and moment maps) of one task, or None without its cubes."""
     from astropy.io import fits
 
-    paths = {kind: task_dir / cube_product(kind) for kind in ("image", "residual", "model")}
+    # A cube the run compressed (--cube-compress) is read as it is.
+    paths = {
+        kind: product_path(task_dir, cube_product(kind)) for kind in ("image", "residual", "model")
+    }
     if not (paths["image"].is_file() and paths["residual"].is_file()):
         return None
     with (
