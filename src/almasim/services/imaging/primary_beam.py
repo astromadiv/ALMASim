@@ -7,6 +7,11 @@ is ALMASim's one beam model, :mod:`almasim.services.instrument.primary_beam`.
 The beam is centred on the image's reference pixel: WSClean images every
 field around its phase centre, which for an ALMA single pointing is the
 pointing centre. Each channel of a cube gets the beam at its own frequency.
+An image that is the average of several output channels (the joint continuum,
+whose header lists their frequencies and weights) gets the mean of the beams
+at those frequencies by those weights: each channel's image is the sky times
+the beam at its own frequency, so that mean is what the average was
+multiplied by.
 As in CASA, the corrected image is blanked (NaN) where the response is below
 ``PB_CUTOFF``, where noise divided by a small response would dominate.
 """
@@ -31,6 +36,7 @@ from ..instrument.primary_beam import (  # noqa: F401  (re-exported)
     primary_beam_fwhm_rad,
     primary_beam_response,
 )
+from .products import CHANNEL_FREQUENCY_CARD, CHANNEL_WEIGHT_CARD
 
 PB_CUTOFF = 0.2
 
@@ -59,6 +65,37 @@ def _channel_frequencies(header) -> tuple[int, np.ndarray]:
     return int(header["NAXIS"]) - fits_axis, frequencies
 
 
+def averaged_channels(header) -> list[tuple[float, float]]:
+    """The (frequency in Hz, weight) of the output channels ``header``'s image
+    is the average of; empty when the header lists none or their weights do
+    not sum to a positive number."""
+    channels: list[tuple[float, float]] = []
+    while True:
+        number = len(channels) + 1
+        frequency = header.get(CHANNEL_FREQUENCY_CARD.format(number))
+        weight = header.get(CHANNEL_WEIGHT_CARD.format(number))
+        if frequency is None or weight is None:
+            break
+        channels.append((float(frequency), float(weight)))
+    usable = all(f > 0 and w >= 0 and math.isfinite(f + w) for f, w in channels)
+    return channels if usable and sum(w for _, w in channels) > 0 else []
+
+
+def _half_power_arcsec(radius: np.ndarray, response: np.ndarray) -> float:
+    """FWHM (arcsec) of a response on a grid, from its innermost pixels below one half."""
+    flat_radius, flat_response = radius.ravel(), response.ravel()
+    order = np.argsort(flat_radius)
+    flat_radius, flat_response = flat_radius[order], flat_response[order]
+    below = np.flatnonzero(flat_response < 0.5)
+    if below.size == 0 or below[0] == 0:
+        return float("nan")
+    inner, outer = below[0] - 1, below[0]
+    # Linear between the last pixel above one half and the first below it.
+    step = (flat_response[inner] - 0.5) / (flat_response[inner] - flat_response[outer])
+    half = flat_radius[inner] + step * (flat_radius[outer] - flat_radius[inner])
+    return math.degrees(2.0 * float(half)) * 3600.0
+
+
 def primary_beam_correct(
     image_path: str | os.PathLike[str],
     pb_path: str | os.PathLike[str],
@@ -73,6 +110,10 @@ def primary_beam_correct(
     where the response is below ``cutoff``. Both keep the image's header and
     extensions (a cube's ``BEAMS`` table) and are written through a
     ``.partial`` file, so neither is ever left half-written.
+
+    An image of one plane whose header lists the output channels it is the
+    average of (``averaged_channels``) gets the mean of the beams at their
+    frequencies by their weights, and not the beam at its own frequency.
     """
     from astropy.io import fits
 
@@ -89,7 +130,9 @@ def primary_beam_correct(
         extensions = [hdu.copy() for hdu in hdul[1:]]
         freq_axis, frequencies = _channel_frequencies(header)
         radius = _radius_grid(header)
-        x_max = math.pi * aperture * float(radius.max()) * frequencies.max() / SPEED_OF_LIGHT_M_S
+        averaged = averaged_channels(header) if len(frequencies) == 1 else []
+        highest = max([float(frequencies.max()), *(f for f, _ in averaged)])
+        x_max = math.pi * aperture * float(radius.max()) * highest / SPEED_OF_LIGHT_M_S
         table_x = np.arange(0.0, x_max + 2 * _TABLE_STEP, _TABLE_STEP)
         table = primary_beam_response(
             table_x * SPEED_OF_LIGHT_M_S / (math.pi * aperture), 1.0, dish_diameter
@@ -99,9 +142,14 @@ def primary_beam_correct(
         for index, frequency in enumerate(frequencies):
             plane: list[slice | int] = [slice(None)] * data.ndim
             plane[freq_axis] = index
-            x = math.pi * aperture * radius * frequency / SPEED_OF_LIGHT_M_S
-            response = np.interp(x, table_x, table).astype(np.float32)
-            response = np.broadcast_to(response, pb[tuple(plane)].shape)
+            # The plane's own frequency, or the channels it is the average of.
+            parts = averaged or [(float(frequency), 1.0)]
+            total = sum(weight for _, weight in parts)
+            mean = np.zeros(radius.shape)
+            for part_frequency, weight in parts:
+                x = math.pi * aperture * radius * part_frequency / SPEED_OF_LIGHT_M_S
+                mean += (weight / total) * np.interp(x, table_x, table)
+            response = np.broadcast_to(mean.astype(np.float32), pb[tuple(plane)].shape)
             pb[tuple(plane)] = response
             with np.errstate(divide="ignore", invalid="ignore"):
                 pbcor[tuple(plane)] = np.where(
@@ -117,14 +165,26 @@ def primary_beam_correct(
         out_header["PBMODEL"] = (model, "primary-beam model")
         out_header["PBDISH"] = (float(dish_diameter), "nominal dish diameter (m)")
         out_header["PBCUTOFF"] = (float(cutoff), "corrected image blanked below this response")
+        if averaged:
+            out_header["PBNFREQ"] = (len(averaged), "frequencies the beam is the mean of")
+            out_header.add_history(
+                f"ALMASim: the beam is the mean of the beams at {len(averaged)} frequencies, "
+                "the image's output channels', by their imaging weights"
+            )
         out_header.add_history(f"ALMASim: {note} ({model}) of {Path(image_path).name}")
         write_fits_atomic(target, [fits.PrimaryHDU(values, header=out_header), *extensions])
     centre = frequencies[len(frequencies) // 2]
     fwhm_arcsec = math.degrees(2.0 * _half_power_radius(dish_diameter, centre)) * 3600.0
+    if averaged:
+        # The mean beam has no formula for its width: read it off the grid,
+        # where the grid reaches its half power.
+        measured = _half_power_arcsec(radius, mean)
+        fwhm_arcsec = measured if math.isfinite(measured) else fwhm_arcsec
     return {
         "dish_diameter": float(dish_diameter),
         "model": model,
         "channels": int(len(frequencies)),
+        "averaged_over": len(averaged),
         "fwhm_arcsec": round(fwhm_arcsec, 3),
         "cutoff": float(cutoff),
         "blanked_fraction": round(float(np.mean(~np.isfinite(pbcor))), 4),

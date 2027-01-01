@@ -52,6 +52,9 @@ from almasim.services.imaging.products import (
     SELFCAL_GAINS_DIRNAME,
     SINGLE_WINDOW_PLACEHOLDER,
     TOTAL_RESIDUAL_FILENAME,
+    TT0_IMAGE_FILENAME,
+    TT0_PB_FILENAME,
+    TT0_PBCOR_FILENAME,
     finish_cube_products,
     product_path,
 )
@@ -560,7 +563,8 @@ def _run_and_mark(  # noqa: C901
 def pb_correct_task(
     output_dir: str | os.PathLike[str], dish_diameter: float, cutoff: float | None = None
 ) -> dict[str, dict[str, Any]]:
-    """Primary-beam correct a task's continuum image and image cube, where present.
+    """Primary-beam correct a task's continuum image, its image at the middle of
+    the band and its image cube, where present.
 
     Returns ``{image file name: primary_beam_correct's summary}``.
     """
@@ -570,6 +574,7 @@ def pb_correct_task(
     corrected: dict[str, dict[str, Any]] = {}
     for image, pb, pbcor in (
         (IMAGE_FILENAME, PB_FILENAME, PBCOR_FILENAME),
+        (TT0_IMAGE_FILENAME, TT0_PB_FILENAME, TT0_PBCOR_FILENAME),
         (CUBE_IMAGE_FILENAME, CUBE_PB_FILENAME, CUBE_PBCOR_FILENAME),
     ):
         # An image cube the run compressed is corrected from its compressed copy.
@@ -585,9 +590,15 @@ def pb_correct_task(
 
 
 def pb_note(info: Mapping[str, Any]) -> str:
+    averaged = int(info.get("averaged_over", 0))
+    where = (
+        f"of the mean of the beams of its {averaged} output channels by their weights"
+        if averaged
+        else "at the middle channel"
+    )
     return (
         f"{info['model']} ({float(info['dish_diameter']):g} m dish), FWHM "
-        f'{info["fwhm_arcsec"]}" at the middle channel, {info["channels"]} channel(s), '
+        f'{info["fwhm_arcsec"]}" {where}, {info["channels"]} channel(s), '
         f"{100 * float(info['blanked_fraction']):.1f} % blanked below {info['cutoff']}"
     )
 

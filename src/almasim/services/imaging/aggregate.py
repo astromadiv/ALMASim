@@ -44,14 +44,14 @@ from almasim.services.imaging.ms.single_window import (
 )
 from almasim.services.imaging.products import (
     ALPHA_FILENAME,
+    CHANNEL_FREQUENCY_CARD,
+    CHANNEL_WEIGHT_CARD,
     CONTINUUM_COLUMN,
     IMAGE_FILENAME,
-    PB_FILENAME,
     SCRATCH_PLACEHOLDER,
     SINGLE_WINDOW_PLACEHOLDER,
     TT0_IMAGE_FILENAME,
     TT0_MODEL_FILENAME,
-    TT0_PBCOR_FILENAME,
     TT0_RESIDUAL_FILENAME,
 )
 from almasim.services.imaging.provenance import Provenance, stamp_fits
@@ -107,6 +107,27 @@ def division_frequencies(edges: Sequence[tuple[float, float]]) -> list[float]:
     return [(left[1] + right[0]) / 2 for left, right in zip(bands, bands[1:], strict=False)]
 
 
+def output_channels(planes: Sequence[str | os.PathLike[str]]) -> list[tuple[float, float]]:
+    """The (frequency in Hz, imaging weight) of each output channel.
+
+    ``planes`` are the per-channel images. Empty when one of them cannot be
+    read or lacks its frequency or its weight, or the weights sum to zero.
+    """
+    from astropy.io import fits
+
+    channels: list[tuple[float, float]] = []
+    for plane in planes:
+        try:
+            header = fits.getheader(plane)
+        except (OSError, ValueError):  # the image stands without the cards
+            return []
+        frequency, weight = header.get("CRVAL3"), header.get(CHANNEL_WEIGHT_KEY)
+        if frequency is None or weight is None:
+            return []
+        channels.append((float(frequency), float(weight)))
+    return channels if sum(weight for _, weight in channels) > 0 else []
+
+
 def effective_frequency(planes: Sequence[str | os.PathLike[str]]) -> float | None:
     """The frequency (Hz) the image of all the output channels refers to.
 
@@ -115,34 +136,42 @@ def effective_frequency(planes: Sequence[str | os.PathLike[str]]) -> float | Non
     mean of the channels' frequencies, not at the middle of the band its
     frequency axis spans: a window with few line-free channels weighs little
     (its line channels are flagged, ``flag_line_channels``).
-    ``planes`` are the per-channel images; None when one of them cannot be
-    read or lacks its frequency or its weight, or the weights sum to zero.
+    ``planes`` are the per-channel images; None when ``output_channels`` gives
+    none.
     """
-    from astropy.io import fits
-
-    total = weighted = 0.0
-    for plane in planes:
-        try:
-            header = fits.getheader(plane)
-        except (OSError, ValueError):  # the image stands without the card
-            return None
-        frequency, weight = header.get("CRVAL3"), header.get(CHANNEL_WEIGHT_KEY)
-        if frequency is None or weight is None:
-            return None
-        total += float(weight)
-        weighted += float(weight) * float(frequency)
-    return weighted / total if total > 0 else None
+    channels = output_channels(planes)
+    if not channels:
+        return None
+    total = sum(weight for _, weight in channels)
+    return sum(weight * frequency for frequency, weight in channels) / total
 
 
-def write_effective_frequency(path: str | os.PathLike[str], frequency_hz: float) -> None:
-    """Record ``frequency_hz`` in the header of the FITS at ``path``."""
+def write_effective_frequency(
+    path: str | os.PathLike[str],
+    frequency_hz: float,
+    channels: Sequence[tuple[float, float]] = (),
+) -> None:
+    """Record ``frequency_hz`` in the header of the FITS at ``path``, and the
+    output channels the image is the average of (their frequencies and imaging
+    weights): the image's primary beam is the mean of the beams at those
+    frequencies (``primary_beam.primary_beam_correct``)."""
     from astropy.io import fits
 
     with fits.open(path, mode="update", memmap=True) as hdus:
-        hdus[0].header[EFFECTIVE_FREQUENCY_KEY] = (
+        header = hdus[0].header
+        header[EFFECTIVE_FREQUENCY_KEY] = (
             float(frequency_hz),
             "[Hz] weighted mean frequency of the image",
         )
+        for number, (frequency, weight) in enumerate(channels, start=1):
+            header[CHANNEL_FREQUENCY_CARD.format(number)] = (
+                float(frequency),
+                f"[Hz] output channel {number}",
+            )
+            header[CHANNEL_WEIGHT_CARD.format(number)] = (
+                float(weight),
+                f"imaging weight of output channel {number}",
+            )
 
 
 def joint_commands(
@@ -265,7 +294,6 @@ def run_aggregate_continuum_task(  # noqa: C901
     the middle of the band are written beside them
     (``write_band_centre_products``).
     """
-    from almasim.services.imaging.primary_beam import primary_beam_correct
     from almasim.services.imaging.task import pb_correct_task, pb_note
 
     out = Path(output_dir)
@@ -463,7 +491,9 @@ def run_aggregate_continuum_task(  # noqa: C901
         # The channels' weights, models and residuals are in their own images
         # only: read before removing them.
         channel = "wsclean-[0-9][0-9][0-9][0-9]-"
-        effective = effective_frequency(sorted(out.glob(f"{channel}image.fits")))
+        channel_images = sorted(out.glob(f"{channel}image.fits"))
+        averaged_channels = output_channels(channel_images)
+        effective = effective_frequency(channel_images)
         centred = None
         try:
             centred = write_band_centre_products(
@@ -484,7 +514,7 @@ def run_aggregate_continuum_task(  # noqa: C901
             if effective is not None:
                 for path in sorted(out.glob("*.fits")):
                     if path.name not in _BAND_CENTRE_PRODUCTS:
-                        write_effective_frequency(path, effective)
+                        write_effective_frequency(path, effective, averaged_channels)
                 log.write(f"# effective frequency of the image: {effective / 1e9:.6f} GHz\n")
             if centred is not None:
                 log.write(f"# {band_centre_note(centred)}\n")
@@ -505,19 +535,6 @@ def run_aggregate_continuum_task(  # noqa: C901
             with log_path.open("a", encoding="utf-8") as log:
                 for name, info in corrected_images.items():
                     log.write(f"# primary-beam corrected {name}: {pb_note(info)}\n")
-            if (out / TT0_IMAGE_FILENAME).is_file():
-                # The beam is the averaged image's, already written: this copy is dropped.
-                spare = out / (PB_FILENAME + ".tt0")
-                try:
-                    primary_beam_correct(
-                        out / TT0_IMAGE_FILENAME, spare, out / TT0_PBCOR_FILENAME, pb_dish_diameter
-                    )
-                except Exception as exc:
-                    raise task.fail(
-                        f"Could not primary-beam correct {TT0_IMAGE_FILENAME}: {exc}"
-                    ) from exc
-                finally:
-                    spare.unlink(missing_ok=True)
         elapsed = time.time() - started
         write_imaging_marker(
             out,

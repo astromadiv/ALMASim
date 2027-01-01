@@ -593,6 +593,8 @@ def test_the_effective_frequency_is_the_channels_weighted_mean(tmp_path):
     empty = tmp_path / "f.fits"
     empty.write_bytes(b"")
     assert aggregate.effective_frequency([empty]) is None
+    assert aggregate.output_channels(planes) == [(93e9, 1.0), (107e9, 6.0)]
+    assert aggregate.output_channels([empty]) == [] == aggregate.output_channels([])
 
 
 def test_the_images_of_the_windows_together_carry_their_effective_frequency(
@@ -620,6 +622,10 @@ def test_the_images_of_the_windows_together_carry_their_effective_frequency(
         header = fits.getheader(out / name)
         assert header[aggregate.EFFECTIVE_FREQUENCY_KEY] == pytest.approx(expected)
         assert header["CRVAL3"] == 343e9, "the frequency axis keeps the band WSClean wrote"
+        # The channels the image is the average of, for its primary beam.
+        assert [header[f"CHFRQ{n:03d}"] for n in (1, 2, 3)] == [336e9, 338.5e9, 350e9]
+        assert [header[f"CHWGT{n:03d}"] for n in (1, 2, 3)] == [1.0, 1.0, 2.0]
+        assert "CHFRQ004" not in header
     assert not list(out.glob("wsclean-0*.fits"))
     assert (
         "effective frequency of the image: 343.625000 GHz"
@@ -633,12 +639,14 @@ def test_the_windows_together_also_give_the_image_at_the_middle_of_the_band(
     import numpy as np
     from astropy.io import fits
 
+    from almasim.services.imaging.primary_beam import primary_beam_response
     from almasim.services.imaging.products import (
         ALPHA_FILENAME,
         PB_FILENAME,
         PBCOR_FILENAME,
         TT0_IMAGE_FILENAME,
         TT0_MODEL_FILENAME,
+        TT0_PB_FILENAME,
         TT0_PBCOR_FILENAME,
         TT0_RESIDUAL_FILENAME,
     )
@@ -702,11 +710,27 @@ def test_the_windows_together_also_give_the_image_at_the_middle_of_the_band(
     assert alpha[0, 0, 16, 16] == pytest.approx(1.0, abs=1e-5)
     assert alpha_header["BUNIT"] == "" and alpha_header["EFFFREQ"] == reference
     assert np.isnan(alpha[0, 0, 0, 0]), "blank where there is no model"
-    # Both images are primary-beam corrected, with the one beam.
-    corrected, beam = fits.getdata(out / TT0_PBCOR_FILENAME), fits.getdata(out / PB_FILENAME)
+    # Each image is corrected with its own beam: the averaged one with the mean
+    # of its channels' beams by their weights, the one at the middle of the band
+    # with the beam there.
+    corrected, beam = fits.getdata(out / TT0_PBCOR_FILENAME), fits.getdata(out / TT0_PB_FILENAME)
     assert corrected[0, 0, 16, 16] == pytest.approx(1.0 / beam[0, 0, 16, 16], abs=1e-5)
+    assert "CHFRQ001" not in centred_header and "PBNFREQ" not in fits.getheader(
+        out / TT0_PB_FILENAME
+    )
+    assert [averaged_header[f"CHFRQ{n:03d}"] for n in (1, 2)] == [95e9, 105e9]
+    assert [averaged_header[f"CHWGT{n:03d}"] for n in (1, 2)] == [1.0, 3.0]
+    mean_beam, mean_header = fits.getdata(out / PB_FILENAME, header=True)
+    # The corner pixel: 16 cells of 1e-4 degrees from the centre along each axis.
+    angle = np.radians(1e-4 * np.hypot(16, 16))
+    low, high, middle = (
+        float(primary_beam_response(angle, frequency, 12.0)) for frequency in (95e9, 105e9, 100e9)
+    )
+    assert mean_beam[0, 0, 0, 0] == pytest.approx(0.25 * low + 0.75 * high, rel=1e-4)
+    assert beam[0, 0, 0, 0] == pytest.approx(middle, rel=1e-4)
+    assert mean_header["PBNFREQ"] == 2
     assert (out / PBCOR_FILENAME).is_file() and not list(out.glob("wsclean-pb.fits.*"))
-    history = "".join(fits.getheader(out / PB_FILENAME)["HISTORY"])  # wrapped at 72 columns
+    history = "".join(mean_header["HISTORY"])  # wrapped at 72 columns
     assert history.endswith("of wsclean-image.fits")
     log = markers.imaging_log_path(out).read_text()
     assert (
@@ -715,6 +739,13 @@ def test_the_windows_together_also_give_the_image_at_the_middle_of_the_band(
         "noise 1.155 of the averaged image's" in log
     )
     assert "# fractional bandwidth " in log and "the ALMA pipeline images it with" in log
+    assert (
+        "# primary-beam corrected wsclean-image.fits: Airy 10.7 m aperture, 0.75 m blockage "
+        "(12 m dish), FWHM "
+        in log
+        and "of the mean of the beams of its 2 output channels by their weights" in log
+    )
+    assert "# primary-beam corrected wsclean-image.tt0.fits: " in log
     assert not fits.getdata(out / TT0_RESIDUAL_FILENAME).any()
     assert not list(out.glob("wsclean-0*.fits"))
 
