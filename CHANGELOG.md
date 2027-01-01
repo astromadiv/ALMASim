@@ -127,6 +127,10 @@ gh pr list --state merged --search "merged:2026-10-01..2026-12-31" --limit 600
 - The continuum of all the windows of a field imaged together (#620), cleaned
   to the mfs image's limits (#622); member-level images labelled LSRK (#621).
 - A simulated window self-calibrated as its real one was (#617).
+- A Slurm run whose tasks all finished ends as completed: a cancelled worker
+  job is marked closed, where the cluster's shutdown raised an
+  `AssertionError` on a job still marked `running` and the run's own Slurm
+  job ended as failed (#661).
 
 **Tools**
 
