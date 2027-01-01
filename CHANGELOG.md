@@ -59,9 +59,7 @@ gh pr list --state merged --search "merged:2026-10-01..2026-12-31" --limit 600
   products. On two fields of 2023.1.00360.L, where ALMA's image is a `tt0`
   at 101 GHz and the averaged image sits at 106 GHz, the image at the middle
   of the band is 3 to 5% above ALMA's, against 12 to 17% for the averaged
-  image (#660). Its noise is the averaged image's; ALMA's `tt0` there has 1.7
-  to 1.9 times the noise of its own windows combined, the cost of its
-  two-term fit away from the weighted mean frequency (#661).
+  image (#660).
 
 **Documentation and the archive stages**
 

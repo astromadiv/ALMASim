@@ -559,13 +559,7 @@ windows that are one MS each, as a round trip simulates them. With
     moved there: the difference between the model at the middle of the
     band and the averaged model, convolved with the restoring beam, is
     added to `wsclean-image.fits`. The residual is the averaged image's,
-    so emission that was not cleaned stays at the effective frequency and
-    the noise is the averaged image's. ALMA's `tt0` image carries the noise
-    of its two-term fit at `CRVAL3`, which grows with the distance of
-    `CRVAL3` from the weighted mean frequency: on a member with two wide
-    windows at 106 and 108 GHz and three narrow ones at 93 to 97 GHz it
-    has 1.7 to 1.9 times the noise of ALMA's own windows combined, which
-    is the noise of this image.
+    so emission that was not cleaned stays at the effective frequency.
     `--pbcor` writes `wsclean-image.tt0.pbcor.fits` with the same primary
     beam.
   - `wsclean-alpha.fits` is the spectral index at the middle of the band,
