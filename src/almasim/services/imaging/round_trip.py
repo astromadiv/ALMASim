@@ -50,6 +50,7 @@ from almasim.services.imaging.products import (
     TT0_IMAGE_FILENAME,
     TT0_MODEL_FILENAME,
     TT0_PBCOR_FILENAME,
+    TT0_RESIDUAL_FILENAME,
     product_path,
 )
 
@@ -693,6 +694,7 @@ def _product_names(stem: str, kind: str, tag: str, contsub: bool) -> dict[str, s
         names[TT0_IMAGE_FILENAME] = f"{base}.tt0.fits"
         names[TT0_PBCOR_FILENAME] = f"{base}.tt0.pbcor.fits"
         names[TT0_MODEL_FILENAME] = f"{base}.tt0.model.fits"
+        names[TT0_RESIDUAL_FILENAME] = f"{base}.tt0.residual.fits"
         names[ALPHA_FILENAME] = f"{base}.alpha.fits"
     return names
 

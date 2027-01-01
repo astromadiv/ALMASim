@@ -22,8 +22,11 @@ from pathlib import Path
 from typing import Any
 
 from almasim.services.imaging.band_centre import (
+    CHANNEL_WEIGHT_KEY,
     EFFECTIVE_FREQUENCY_KEY,
     band_centre_note,
+    fractional_bandwidth,
+    two_term_note,
     write_band_centre_products,
 )
 from almasim.services.imaging.cont_dat import cont_dat_log
@@ -49,6 +52,7 @@ from almasim.services.imaging.products import (
     TT0_IMAGE_FILENAME,
     TT0_MODEL_FILENAME,
     TT0_PBCOR_FILENAME,
+    TT0_RESIDUAL_FILENAME,
 )
 from almasim.services.imaging.provenance import Provenance, stamp_fits
 from almasim.services.imaging.selfcal.loop import self_calibrate
@@ -65,12 +69,10 @@ AGGREGATE_NAME = "CONT"
 _MFS = "wsclean-MFS-"
 # Terms of the polynomial each clean component is fitted with over frequency.
 SPECTRAL_TERMS = 2
-# WSClean's card with the weight an output channel has in the image of all of
-# them; ``EFFECTIVE_FREQUENCY_KEY`` is the card with the frequency the image's
-# flux refers to.
-_CHANNEL_WEIGHT_KEY = "WSCIMGWG"
 # The products at the middle of the band carry their own frequency.
-_BAND_CENTRE_PRODUCTS = frozenset({TT0_IMAGE_FILENAME, TT0_MODEL_FILENAME, ALPHA_FILENAME})
+_BAND_CENTRE_PRODUCTS = frozenset(
+    {TT0_IMAGE_FILENAME, TT0_MODEL_FILENAME, TT0_RESIDUAL_FILENAME, ALPHA_FILENAME}
+)
 
 
 def aggregate_directory(window_directory: Path, spw: int) -> Path:
@@ -124,7 +126,7 @@ def effective_frequency(planes: Sequence[str | os.PathLike[str]]) -> float | Non
             header = fits.getheader(plane)
         except (OSError, ValueError):  # the image stands without the card
             return None
-        frequency, weight = header.get("CRVAL3"), header.get(_CHANNEL_WEIGHT_KEY)
+        frequency, weight = header.get("CRVAL3"), header.get(CHANNEL_WEIGHT_KEY)
         if frequency is None or weight is None:
             return None
         total += float(weight)
@@ -428,7 +430,8 @@ def run_aggregate_continuum_task(  # noqa: C901
                                 log_path=log_path,
                             )
                     log.write("# DATA copied into CORRECTED_DATA where no gains were applied\n")
-            divisions = division_frequencies([band_edges(ms) for ms in ms_paths])
+            edges = [band_edges(ms) for ms in ms_paths]
+            divisions = division_frequencies(edges)
             commands = joint_commands(
                 placed(command),
                 ms_paths,
@@ -447,6 +450,7 @@ def run_aggregate_continuum_task(  # noqa: C901
                 )
             )
             log.write(f"# {note}\n")
+            log.write(f"# {two_term_note(fractional_bandwidth(edges))}\n")
             log.flush()
             task.note(note)
             attempts = 0
@@ -456,8 +460,8 @@ def run_aggregate_continuum_task(  # noqa: C901
         # leaves one set per output channel beside it.
         for mfs in sorted(out.glob(f"{_MFS}*.fits")):
             mfs.replace(out / mfs.name.replace(_MFS, "wsclean-", 1))
-        # The channels' weights and models are in their own images only: read
-        # before removing them.
+        # The channels' weights, models and residuals are in their own images
+        # only: read before removing them.
         channel = "wsclean-[0-9][0-9][0-9][0-9]-"
         effective = effective_frequency(sorted(out.glob(f"{channel}image.fits")))
         centred = None
@@ -465,6 +469,7 @@ def run_aggregate_continuum_task(  # noqa: C901
             centred = write_band_centre_products(
                 out,
                 sorted(out.glob(f"{channel}model.fits")),
+                sorted(out.glob(f"{channel}residual.fits")),
                 terms=SPECTRAL_TERMS,
                 effective_frequency=effective,
             )

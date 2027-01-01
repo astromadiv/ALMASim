@@ -162,9 +162,10 @@ def finish_cube_products(
 
 
 # The continuum of several windows at the middle of its band, from the clean
-# model's spectrum (``band_centre.write_band_centre_products``): the image, its
-# primary-beam corrected copy, the model and the spectral index. The names
-# follow the ALMA pipeline's ``tt0`` and ``alpha`` images.
+# model's and the residual's spectra (``band_centre.write_band_centre_products``):
+# the image, its primary-beam corrected copy, the model, the residual and the
+# spectral index. The names follow the ALMA pipeline's ``tt0`` and ``alpha``
+# images.
 TT0_IMAGE_FILENAME = "wsclean-image.tt0.fits"
 
 
@@ -172,6 +173,9 @@ TT0_PBCOR_FILENAME = "wsclean-image.tt0.pbcor.fits"
 
 
 TT0_MODEL_FILENAME = "wsclean-model.tt0.fits"
+
+
+TT0_RESIDUAL_FILENAME = "wsclean-residual.tt0.fits"
 
 
 ALPHA_FILENAME = "wsclean-alpha.fits"

@@ -78,8 +78,9 @@ per spectral window and field, on Slurm or in turn. See [Imaging](imaging.md).
   from ALMA's `cont.dat`, or given; and the continuum of all the windows of
   a field together, as ALMA's aggregate continuum: each window weighted by
   its line-free bandwidth, the frequency the flux refers to in the header
-  (`EFFFREQ`), and beside it the image, the clean model and the spectral
-  index at the middle of the band (`tt0`, `alpha`).
+  (`EFFFREQ`), and beside it the two-term image at the middle of the band
+  as the ALMA pipeline makes it of a wide band, clean model and residual
+  both, with the spectral index (`tt0`, `alpha`).
 - **Cubes that fit the disk.** Each cube of a window (image, model,
   residual, primary-beam corrected, ...) is kept, removed or gzip-compressed
   by name (`--cube-remove`, `--cube-compress`); a compressed clean model is
