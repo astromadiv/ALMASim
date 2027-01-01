@@ -155,6 +155,79 @@ def test_primary_beam_correct_cube_per_channel(tmp_path):
     assert not list(tmp_path.glob("*.partial"))
 
 
+def _with_channels(path: Path, channels: list[tuple[float, float]]) -> None:
+    """List the output channels an averaged image is made of in its header."""
+    with fits.open(path, mode="update") as hdul:
+        for number, (frequency, weight) in enumerate(channels, start=1):
+            hdul[0].header[imaging_products.CHANNEL_FREQUENCY_CARD.format(number)] = frequency
+            hdul[0].header[imaging_products.CHANNEL_WEIGHT_CARD.format(number)] = weight
+
+
+@pytest.mark.unit
+def test_an_averaged_image_gets_the_mean_of_its_channels_beams(tmp_path):
+    """The average of channels is the sky times the mean of their beams by their weights."""
+    image = tmp_path / "image.fits"
+    # The frequency axis says 100 GHz; the weight is at 108 GHz, where the beam is narrower.
+    _write_image(image, size=129, frequency=100e9)
+    _with_channels(image, [(93e9, 1.0), (108e9, 9.0)])
+    info = pbm.primary_beam_correct(image, tmp_path / "pb.fits", tmp_path / "pbcor.fits", 12.0)
+
+    pb, header = fits.getdata(tmp_path / "pb.fits", header=True)
+    centre, offset = 64, 30
+    angle = np.radians(offset / 3600)
+    low, high, middle = (
+        float(pbm.primary_beam_response(angle, frequency, 12.0))
+        for frequency in (93e9, 108e9, 100e9)
+    )
+    assert pb[0, 0, centre, centre] == pytest.approx(1.0)
+    assert pb[0, 0, centre, centre + offset] == pytest.approx(0.1 * low + 0.9 * high, rel=1e-3)
+    assert pb[0, 0, centre, centre + offset] < middle - 0.03, "not the beam of the frequency axis"
+    corrected = fits.getdata(tmp_path / "pbcor.fits")
+    assert corrected[0, 0, centre, centre + offset] == pytest.approx(
+        2.0 / pb[0, 0, centre, centre + offset], rel=1e-5
+    )
+    assert header["PBNFREQ"] == 2 and info["averaged_over"] == 2
+    assert "the mean of the beams at 2 frequencies" in "".join(header["HISTORY"])
+    # Its width is between the two channels', nearer the heavier one's.
+    widths = [math.degrees(float(pbm.primary_beam_fwhm_rad(12.0, f))) * 3600 for f in (108e9, 93e9)]
+    assert widths[0] < info["fwhm_arcsec"] < (widths[0] + widths[1]) / 2
+    note = imaging_task.pb_note(info)
+    assert "of the mean of the beams of its 2 output channels by their weights" in note
+
+    # Without the channels the beam is the frequency axis's, and says so.
+    plain = tmp_path / "plain.fits"
+    _write_image(plain, size=129, frequency=100e9)
+    info = pbm.primary_beam_correct(plain, tmp_path / "pb1.fits", tmp_path / "c1.fits", 12.0)
+    assert fits.getdata(tmp_path / "pb1.fits")[0, 0, centre, centre + offset] == pytest.approx(
+        middle, rel=1e-3
+    )
+    assert info["averaged_over"] == 0 and "PBNFREQ" not in fits.getheader(tmp_path / "pb1.fits")
+    assert "at the middle channel" in imaging_task.pb_note(info)
+
+
+@pytest.mark.unit
+def test_channels_that_cannot_be_averaged_leave_the_beam_of_the_frequency_axis(tmp_path):
+    header = fits.Header()
+    assert pbm.averaged_channels(header) == []
+    header["CHFRQ001"], header["CHWGT001"] = 93e9, 1.0
+    header["CHFRQ002"], header["CHWGT002"] = 108e9, 3.0
+    header["CHFRQ004"], header["CHWGT004"] = 120e9, 3.0  # not reached: channel 3 is missing
+    assert pbm.averaged_channels(header) == [(93e9, 1.0), (108e9, 3.0)]
+    header["CHWGT002"] = -3.0
+    assert pbm.averaged_channels(header) == []
+    header["CHWGT001"], header["CHWGT002"] = 0.0, 0.0
+    assert pbm.averaged_channels(header) == []
+
+    # A cube's planes keep their own frequencies, whatever its header lists.
+    cube = tmp_path / "cube.fits"
+    _write_image(cube, channels=2, size=129, frequency=100e9, step=50e9)
+    _with_channels(cube, [(93e9, 1.0), (108e9, 9.0)])
+    info = pbm.primary_beam_correct(cube, tmp_path / "pb.fits", tmp_path / "pbcor.fits", 12.0)
+    expected = pbm.primary_beam_response(np.radians(30 / 3600), 100e9, 12.0)
+    assert fits.getdata(tmp_path / "pb.fits")[0, 0, 64, 94] == pytest.approx(expected, rel=1e-3)
+    assert info["averaged_over"] == 0
+
+
 @pytest.mark.unit
 def test_primary_beam_correct_rejects_bad_input(tmp_path):
     image = tmp_path / "image.fits"
@@ -191,6 +264,14 @@ def test_pb_correct_task_corrects_what_is_there(tmp_path):
         imaging_products.IMAGE_FILENAME,
         imaging_products.CUBE_IMAGE_FILENAME,
     ]
+    # The image at the middle of the band is corrected with its own beam.
+    _write_image(tmp_path / imaging_products.TT0_IMAGE_FILENAME)
+    assert imaging_products.TT0_IMAGE_FILENAME in imaging_task.pb_correct_task(tmp_path, 12.0)
+    assert (tmp_path / imaging_products.TT0_PB_FILENAME).is_file() and (
+        tmp_path / imaging_products.TT0_PBCOR_FILENAME
+    ).is_file()
+    (tmp_path / imaging_products.TT0_IMAGE_FILENAME).unlink()
+    imaging_task.pb_correct_task(tmp_path, 12.0, cutoff=0.5)
     assert fits.getheader(tmp_path / imaging_products.CUBE_PBCOR_FILENAME)["PBCUTOFF"] == 0.5
 
     # An image cube the run compressed is corrected as the FITS file is.

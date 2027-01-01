@@ -472,9 +472,12 @@ lists every option.
   The beam is the Airy pattern of a 10.7 m aperture with a 0.75 m blockage
   for the 12 m dishes, and of 6.25 m and 0.75 m for the 7 m ones (the dish
   is read from the row's field of view), computed at each channel's
-  frequency and centred on the image's reference pixel. The corrected image
-  is blank where the response is under 0.2, and its header names the model,
-  the dish and the cut (`PBMODEL`, `PBDISH`, `PBCUTOFF`).
+  frequency and centred on the image's reference pixel. The continuum image
+  of several windows together gets the mean of the beams of its output
+  channels (see "The primary beam" under the continuum of the windows
+  together). The corrected image is blank where the response is under 0.2,
+  and its header names the model, the dish and the cut (`PBMODEL`, `PBDISH`,
+  `PBCUTOFF`).
   `almasim image pb-correct` adds them to an existing run (`--cutoff` sets
   the cut): it corrects the tasks that have a `.done` marker and exits 1
   when one fails or none was corrected.
@@ -499,9 +502,10 @@ for one execution block), with the products' names of a window task
 `wsclean-image.pbcor.fits`) and its own `CONT[_<field>].done`, `.failed` and
 `.log`. With more than one output channel it also writes the image, the
 model, the residual and the spectral index at the middle of the band
-(`wsclean-image.tt0.fits`, with `--pbcor` `wsclean-image.tt0.pbcor.fits`,
-`wsclean-model.tt0.fits`, `wsclean-residual.tt0.fits` and
-`wsclean-alpha.fits`; see "The middle of the band" below). A field with a single window gets none: that window's image
+(`wsclean-image.tt0.fits`, with `--pbcor` `wsclean-image.tt0.pbcor.fits`
+and `wsclean-pb.tt0.fits`, `wsclean-model.tt0.fits`,
+`wsclean-residual.tt0.fits` and `wsclean-alpha.fits`; see "The middle of the
+band" below). A field with a single window gets none: that window's image
 is its continuum.
 
 Rows of the CSV that share an `aggregate_group` value are imaged together
@@ -551,6 +555,19 @@ windows that are one MS each, as a round trip simulates them. With
   counterpart of the ALMA pipeline's single-term continuum image
   (`...cont.I.pbcor.fits`), whose flux is at the weighted mean frequency of
   its own channels.
+- **The primary beam.** Each output channel's image is the sky times the
+  primary beam at that channel's frequency, and the image is their average
+  by the channels' imaging weights: it is the sky times the mean of those
+  beams by those weights. `--pbcor` divides it by that mean
+  (`wsclean-pb.fits`, whose `PBNFREQ` is the number of frequencies), and the
+  log gives the mean beam's width. The header of every averaged product
+  lists the channels, `CHFRQ001` (Hz) and `CHWGT001` onwards, so
+  `primary_beam_correct` finds them in the image itself. The mean beam is
+  the beam near the effective frequency, not the one at the middle of the
+  band: with an effective frequency 5% above the middle of the band, the
+  beam at the middle is 2% above the image's at half of its half-power
+  radius and 8% at the half-power radius, and a source there would come out
+  that much too faint.
 - **The middle of the band.** The ALMA pipeline images a continuum with two
   terms when its windows span more than 0.1 of their middle frequency, and
   delivers the image at the middle of the band (`tt0`) in place of the
@@ -571,14 +588,19 @@ windows that are one MS each, as a round trip simulates them. With
   - `wsclean-image.tt0.fits` is the two together, the model convolved with
     the restoring beam plus the residual: the averaged image with the
     differences of the two models and of the two residuals added.
-    `--pbcor` writes `wsclean-image.tt0.pbcor.fits` with the same primary
-    beam.
+    `--pbcor` writes `wsclean-image.tt0.pbcor.fits` and its beam,
+    `wsclean-pb.tt0.fits`: the primary beam at `CRVAL3`. A fit through the
+    channels, each under the beam of its own frequency, read off at the
+    middle of the band is the sky under the beam there, to the first order
+    of the beam's change over the band.
   - `wsclean-alpha.fits` is the spectral index at the middle of the band:
     the slope of the image (the model's, convolved with the restoring
     beam, plus the residual's) over the image. It is blank where the image
     is below 5 times the noise of its residual (`ALPHASNR` in its header),
     where it would be the ratio of two noisy numbers. With two to four
-    windows it is reliable on bright emission only.
+    windows it is reliable on bright emission only. It is the index of the
+    image before the primary-beam correction: away from the pointing centre
+    it includes the beam's own index, -1.5 at the half-power radius.
 
   These are the counterparts of the ALMA pipeline's two-term products
   (`...cont.I.tt0.pbcor.fits`, `...alpha.fits`): compare a `tt0` image with
@@ -611,7 +633,8 @@ windows that are one MS each, as a round trip simulates them. With
   `HISTORY` names the windows imaged and any left out; `EFFFREQ` is the
   frequency the image's flux refers to (the weighted mean of the channels'
   in the averaged products, the middle of the band in the `tt0` and `alpha`
-  ones).
+  ones); `CHFRQ001`, `CHWGT001` onwards are the output channels the averaged
+  products are the average of.
 
 `--aggregate-continuum` needs the continuum (not `--no-continuum`) and
 `--single-window-ms`. `clean-quality` assesses a `CONT` folder like any
@@ -834,7 +857,7 @@ The products are then named after the delivered images
 | Its PSF, dirty cube, primary beam and line mask | `.contsub.psf.fits`, `.contsub.dirty.fits`, `.contsub.pb.fits`, `.contsub.linemask.fits` |
 | A window's continuum image | `<stem>.mfs.I.fits` |
 | The continuum of a field's windows together | `<member>.<field>_sci.spw<list>.cont.I.fits` |
-| Its image, primary-beam corrected image, model and residual at the middle of the band, and its spectral index | `...cont.I.tt0.fits`, `.tt0.pbcor.fits`, `.tt0.model.fits`, `.tt0.residual.fits`, `...cont.I.alpha.fits` |
+| Its image, primary-beam corrected image, primary beam, model and residual at the middle of the band, and its spectral index | `...cont.I.tt0.fits`, `.tt0.pbcor.fits`, `.tt0.pb.fits`, `.tt0.model.fits`, `.tt0.residual.fits`, `...cont.I.alpha.fits` |
 | A window's cube that keeps its continuum | `<stem>.cube.I.fits` |
 | A simulated window's products | the same with `.sim` after `.I`: `<stem>.cube.I.sim.contsub.fits` |
 | The continuum of the simulated windows together | `<member>.<field>_sci.spw<list>.cont.I.sim.fits` |
@@ -880,6 +903,8 @@ ALMA's own pipeline images where ALMA has one:
 | `NMS`, `MSNAM01` ... | the MeasurementSets imaged |
 | `ALMASVER` | the ALMASim version |
 | `EFFFREQ` | in the continuum image of the windows together, the frequency (Hz) its flux refers to: the weighted mean frequency of its output channels, or, in the products at the middle of the band (`tt0`, `alpha`), `CRVAL3` |
+| `CHFRQ001`, `CHWGT001` ... | in the averaged continuum products of the windows together, the frequency (Hz) and the imaging weight of each output channel the image is the average of: its primary beam is the mean of the beams at those frequencies by those weights |
+| `PBNFREQ` | in the primary beam and the corrected image of the windows together, the number of frequencies the beam is the mean of |
 | `ALPHASNR` | in `wsclean-alpha.fits`, the ratio of the image at the middle of the band to the noise of its residual below which the spectral index is blank |
 | `HISTORY` | after WSClean's own record of its command line, each step of the task in the order it ran (`ALMASim: ...`): the window's extraction (a member's combination of its execution blocks), the continuum subtraction from the visibilities (with `--pipeline-line-free`, what `cont.dat` added to its line channels), and every WSClean command (self-calibration rounds included), with the task folder's paths written relative to it |
 

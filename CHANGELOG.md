@@ -76,6 +76,17 @@ gh pr list --state merged --search "merged:2026-10-01..2026-12-31" --limit 600
   the averaged image's noise that is, and which of the two images the ALMA
   pipeline makes of the band (two terms above a fractional bandwidth of
   0.1) (#665).
+- The continuum image of the windows together is primary-beam corrected with
+  the mean of the beams of its output channels by their imaging weights,
+  where it had taken the beam at the middle of the band: its header lists
+  the channels (`CHFRQ001`, `CHWGT001` onwards). On two fields of
+  2023.1.00360.L, whose image sits at 106 GHz in a band centred on 101 GHz,
+  the beam at the middle was 5% too high at 24 arcsec from the centre and
+  15% at 38. With the mean beam the noise of G18.61-0.07, whose rings hold
+  little emission, is that of ALMA's windows, each corrected with its own
+  beam, ring by ring (1.00 where it was 0.87 to 0.92 from 28 arcsec
+  outwards). The image at the middle of the band keeps the beam there, in
+  `wsclean-pb.tt0.fits` (#666).
 
 **Documentation and the archive stages**
 

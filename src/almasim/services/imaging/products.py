@@ -36,6 +36,13 @@ LINE_MASK_FILENAME = f"{CUBE_NAME}-linemask.fits"
 PB_FILENAME = "wsclean-pb.fits"
 
 
+# The output channels an averaged image is made of, in its header: the
+# frequency (Hz) and the imaging weight of channel n (1-based). The image's
+# primary beam is the mean of the beams at those frequencies by those weights.
+CHANNEL_FREQUENCY_CARD = "CHFRQ{:03d}"
+CHANNEL_WEIGHT_CARD = "CHWGT{:03d}"
+
+
 PBCOR_FILENAME = "wsclean-image.pbcor.fits"
 
 
@@ -170,6 +177,9 @@ TT0_IMAGE_FILENAME = "wsclean-image.tt0.fits"
 
 
 TT0_PBCOR_FILENAME = "wsclean-image.tt0.pbcor.fits"
+
+
+TT0_PB_FILENAME = "wsclean-pb.tt0.fits"
 
 
 TT0_MODEL_FILENAME = "wsclean-model.tt0.fits"
