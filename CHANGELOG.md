@@ -75,7 +75,7 @@ gh pr list --state merged --search "merged:2026-10-01..2026-12-31" --limit 600
   together, and the noise is the fit's there. The log says how many times
   the averaged image's noise that is, and which of the two images the ALMA
   pipeline makes of the band (two terms above a fractional bandwidth of
-  0.1) (#662).
+  0.1) (#665).
 
 **Documentation and the archive stages**
 
