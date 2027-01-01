@@ -640,6 +640,7 @@ def test_the_windows_together_also_give_the_image_at_the_middle_of_the_band(
         TT0_IMAGE_FILENAME,
         TT0_MODEL_FILENAME,
         TT0_PBCOR_FILENAME,
+        TT0_RESIDUAL_FILENAME,
     )
 
     ran, _ = stubbed
@@ -676,6 +677,8 @@ def test_the_windows_together_also_give_the_image_at_the_middle_of_the_band(
             for product, unit in (("image", "JY/BEAM"), ("model", "JY/PIXEL")):
                 name = f"wsclean-{channel:04d}-{product}.fits"
                 image(folder / name, frequency, weight, flux, unit)
+            name = f"wsclean-{channel:04d}-residual.fits"
+            image(folder / name, frequency, weight, 0.0, "JY/BEAM")
         return 1
 
     monkeypatch.setattr(aggregate.TaskRun, "run", run)
@@ -707,9 +710,12 @@ def test_the_windows_together_also_give_the_image_at_the_middle_of_the_band(
     assert history.endswith("of wsclean-image.fits")
     log = markers.imaging_log_path(out).read_text()
     assert (
-        "image at the middle of the band: the clean model at 100.000000 GHz, 2 terms "
-        "through 2 output channels; cleaned flux 0.9756 of the averaged model's" in log
+        "image at the middle of the band: the clean model and the residual at 100.000000 GHz, "
+        "2 terms through 2 output channels; cleaned flux 0.9756 of the averaged model's; "
+        "noise 1.155 of the averaged image's" in log
     )
+    assert "# fractional bandwidth " in log and "the ALMA pipeline images it with" in log
+    assert not fits.getdata(out / TT0_RESIDUAL_FILENAME).any()
     assert not list(out.glob("wsclean-0*.fits"))
 
 
@@ -727,7 +733,8 @@ def test_one_output_channel_or_unreadable_models_give_no_image_at_the_middle(
     def run(self, cmd, log):
         ran.append(list(cmd))
         folder = Path(cmd[cmd.index("-name") + 1]).parent
-        for name in ("MFS-image", "MFS-model", "0000-model", "0001-model"):
+        names = ("MFS-image", "MFS-model", "MFS-residual", "0000-model", "0001-model")
+        for name in (*names, "0000-residual", "0001-residual"):
             (folder / f"wsclean-{name}.fits").write_bytes(b"")  # nothing astropy can read
         return 1
 

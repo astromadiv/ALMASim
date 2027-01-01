@@ -68,6 +68,14 @@ gh pr list --state merged --search "merged:2026-10-01..2026-12-31" --limit 600
   at 101 GHz and the averaged image sits at 106 GHz, the image at the middle
   of the band is 3 to 5% above ALMA's, against 12 to 17% for the averaged
   image (#660).
+- The image at the middle of the band is the ALMA pipeline's two-term image:
+  the residual is fitted over the output channels as the clean model is
+  (`wsclean-residual.tt0.fits`), so emission that was not cleaned is at the
+  middle of the band too, the spectral index is that of model and residual
+  together, and the noise is the fit's there. The log says how many times
+  the averaged image's noise that is, and which of the two images the ALMA
+  pipeline makes of the band (two terms above a fractional bandwidth of
+  0.1) (#665).
 
 **Documentation and the archive stages**
 
