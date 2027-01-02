@@ -591,7 +591,7 @@ $ almasim image round-trip [OPTIONS] {real} {output}
 * `--metadata <path>`: The metadata CSV whose row of the member sets the observation.  [required]
 * `--noise-model <str>`: The noise model of the simulation (as simulation's).  [default: alma]
 * `--noise-without <str>`: Noise components or groups left out, comma separated (as simulation's). A clean model of real data holds the real calibration errors: 'calibration' leaves the model's own out.
-* `--seed <int>`: The simulation's random seed.  [default: 0]
+* `--seed <int>`: The run's random seed. Each window's simulation takes its own from it and from the window's name, so the windows' noise is independent.  [default: 0]
 * `--parallel <int>`: Windows run at a time.  [default: 4]
 * `--cores <int>`: Cores of each window's simulation and imaging.  [default: 16]
 * `--task-memory-gb <float>`: Memory of each window's imaging (as image-from-ms's).  [default: 48.0]
