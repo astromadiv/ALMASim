@@ -248,6 +248,16 @@ The archive is asked once per member for its list of images.
   `spw13_15_17_19` for an image of several windows), and of a field when its
   `OBJECT` card is the field's name: the file name truncates long names. An
   archive image is matched on its name alone, since its header is not on disk.
+- The images carry one numbering of the member's windows, and the execution
+  blocks of a member can number the same windows differently (a window that
+  is 17 in four blocks and 16 in three). A window is therefore matched to
+  the images through its name (`spectral_window_name`, compared without
+  leading or trailing `#`): the numbering is that of the member's execution
+  block, among the MSs of the member in the same folder, under which the
+  most windows have an image, and of several the earliest's. A block that
+  numbers its windows its own way has its rows in the same images' CSVs,
+  with its own `spectral_window_id`; a window without a name keeps its own
+  number.
 - Of several images of one window and field, the self-calibrated one
   (`.selfcal.`) is taken before the `.regcal.` one, and a Stokes I image
   before any other. Its data are self-calibrated: `--alma-selfcal` (on by

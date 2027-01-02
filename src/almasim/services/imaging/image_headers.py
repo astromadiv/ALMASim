@@ -23,9 +23,9 @@ import ast
 import logging
 import math
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import lru_cache, partial
 from pathlib import Path
 
 import httpx
@@ -679,54 +679,65 @@ def collect_headers(
     grid = (fov_fraction, beam_sampling, min_beams_across)
     rows: list[dict[str, object]] = []
     failures: list[tuple[Path, str]] = []
+    numberings: dict[str, dict[str, int]] = {}
+    computed: dict[Path, pd.DataFrame] = {}
+
+    def parameters(path: Path) -> pd.DataFrame:
+        """An MS's parameter rows, computed once: a member's numbering reads
+        those of all its execution blocks."""
+        if path not in computed:
+            computed[path] = compute_imaging_parameters(path)
+        return computed[path]
+
     for ms in mss:
         eb = eb_uid_from_ms(ms) or ""
         member = index.get(eb, {})
         member_uid = str(member.get("member_ous_uid", ""))
         member_folder = str(member.get("member_folder", ""))
+        # The member's images of a (field, window number).
+        images_of = partial(
+            _images_for,
+            source,
+            delivery_root,
+            member_folder,
+            member_uid,
+            kinds=kinds,
+            include=include,
+            exclude=exclude,
+        )
         try:
             folder = headers_folder(
                 member_folder, member_uid, delivery_root=delivery_root, output=output
             )
-            ms_rows = compute_imaging_parameters(ms)
+            ms_rows = parameters(Path(ms))
+            if member_uid not in numberings:
+                numberings[member_uid] = _member_numbering(ms, parameters, index, images_of)
         except Exception as exc:  # noqa: BLE001 - recorded and reported
             failures.append((ms, f"{type(exc).__name__}: {exc}"))
             continue
+        numbering = numberings[member_uid]
         by_image: dict[Path, list[dict[str, object]]] = {}
         for row in ms_rows.to_dict("records"):
             field_name = str(row.get("field_name", ""))
             spw = int(row["spectral_window_id"])
-            images = _images_for(
-                source,
-                delivery_root,
-                member_folder,
-                member_uid,
-                field_name,
-                spw,
-                kinds,
-                include,
-                exclude,
-            )
+            # The images carry the member's number of the window, which is not
+            # this execution block's in a member whose blocks number them apart.
+            image_spw = numbering.get(_window_key(row.get("spectral_window_name")), spw)
+            images = images_of(field_name, image_spw)
             if not images:
+                own = "" if image_spw == spw else f" (spw {spw} of this execution block)"
                 failures.append(
-                    (ms, f"no tclean image for spw {spw} field {field_name} ({member_uid})")
+                    (
+                        ms,
+                        f"no tclean image for spw {image_spw}{own} field {field_name} "
+                        f"({member_uid})",
+                    )
                 )
                 continue
             ms_ra, ms_dec = ms_phase_center(ms, row.get("target_field_ids"))
             for image in images:
                 header_path, csv_path = product_paths(folder, image)
-                status, error = "ok", ""
-                if header_path.is_file() and not overwrite:
-                    logger.info("Keeping saved header %s", header_path)
-                else:
-                    try:
-                        raw = image.read_header_bytes()
-                    except Exception as exc:  # noqa: BLE001 - recorded and reported
-                        status, error = "failed", f"{type(exc).__name__}: {exc}"
-                        logger.warning("Could not read %s: %s", image.source, error)
-                    else:
-                        header_path.parent.mkdir(parents=True, exist_ok=True)
-                        header_path.write_bytes(_pad_header_bytes(raw))
+                status, error = _save_header(image, header_path, overwrite)
                 record = {
                     **{key: row.get(key, "") for key in _MS_COLUMNS},
                     "ms_phasecenter_ra_deg": ms_ra if ms_ra is not None else math.nan,
@@ -747,6 +758,84 @@ def collect_headers(
             _write_rows(csv_path, image_rows)
             rows.extend(image_rows)
     return rows, failures
+
+
+def _save_header(image: MemberImage, header_path: Path, overwrite: bool) -> tuple[str, str]:
+    """Save an image's header unless it is there already; its status and error."""
+    if header_path.is_file() and not overwrite:
+        logger.info("Keeping saved header %s", header_path)
+        return "ok", ""
+    try:
+        raw = image.read_header_bytes()
+    except Exception as exc:  # noqa: BLE001 - recorded and reported
+        error = f"{type(exc).__name__}: {exc}"
+        logger.warning("Could not read %s: %s", image.source, error)
+        return "failed", error
+    header_path.parent.mkdir(parents=True, exist_ok=True)
+    header_path.write_bytes(_pad_header_bytes(raw))
+    return "ok", ""
+
+
+def _window_key(name: object) -> str:
+    """A window's name as the execution blocks of a member share it: some add
+    a leading or trailing ``#`` to the same window's name. "" for no name."""
+    if name is None or (isinstance(name, float) and math.isnan(name)):
+        return ""
+    return str(name).strip().strip("#")
+
+
+def _window_numbers(ms_rows: pd.DataFrame) -> dict[str, int]:
+    """One execution block's numbering: each named window's id."""
+    if "spectral_window_name" not in ms_rows.columns:
+        return {}
+    numbers = {
+        _window_key(name): int(spw)
+        for name, spw in zip(
+            ms_rows["spectral_window_name"], ms_rows["spectral_window_id"], strict=True
+        )
+    }
+    numbers.pop("", None)
+    return numbers
+
+
+def _member_numbering(
+    ms: Path,
+    parameters: Callable[[Path], pd.DataFrame],
+    index: dict[str, dict[str, str]],
+    images_of: Callable[[str, int], list[MemberImage]],
+) -> dict[str, int]:
+    """The window numbers the member's images are named with, by window name.
+
+    The pipeline names a member's images with one numbering of its windows,
+    and the execution blocks of a member can number the same windows apart
+    (a window that is 17 in four blocks and 16 in three). The numbering is
+    that of the member's execution block, among ``ms`` and the MSs beside it,
+    under which the most windows have an image; of several, the earliest's.
+    Empty when every block numbers alike, or when the windows have no names:
+    each window then keeps its own number.
+    """
+    member_uid = str(index.get(eb_uid_from_ms(ms) or "", {}).get("member_ous_uid", ""))
+    frames = [parameters(Path(ms))]
+    for other in sorted(Path(ms).parent.iterdir()) if member_uid else ():
+        same = str(index.get(eb_uid_from_ms(other) or "", {}).get("member_ous_uid", ""))
+        if other.is_dir() and other != Path(ms) and same == member_uid:
+            try:
+                frames.append(parameters(other))
+            except Exception as exc:  # noqa: BLE001 - that block's own scan reports it
+                logger.warning("Could not read the windows of %s: %s", other, exc)
+    numberings = [(_window_numbers(frame), frame) for frame in frames]
+    distinct = {tuple(sorted(numbers.items())) for numbers, _ in numberings if numbers}
+    if len(distinct) < 2:
+        return {}
+
+    def support(item: tuple[dict[str, int], pd.DataFrame]) -> tuple[int, float]:
+        numbers, frame = item
+        fields = sorted({str(field) for field in frame.get("field_name", [])}) or [""]
+        imaged = sum(bool(images_of(field, spw)) for spw in numbers.values() for field in fields)
+        start = frame["start_mjd_s"].astype(float).min() if "start_mjd_s" in frame else 0.0
+        return imaged, -float(start)
+
+    return max((item for item in numberings if item[0]), key=support)[0]
 
 
 def _images_for(

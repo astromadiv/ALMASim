@@ -10,6 +10,19 @@ To see everything merged in a period:
 gh pr list --state merged --search "merged:2026-10-01..2026-12-31" --limit 600
 ```
 
+## January 2027
+
+**A member whose execution blocks number their windows differently**
+
+- `image fetch-headers` matches a window to the pipeline's images through
+  the member's numbering of its windows, found by window name. It matched on
+  each execution block's own number, so in a member whose blocks number the
+  same windows apart, the blocks that differ from the images' numbering had
+  no header for some windows and the header of another window for others,
+  and `--by-member` imaged those windows from the other blocks alone (three
+  of four windows from four of seven blocks in one member of the pilot
+  batch).
+
 ## December 2026
 
 **Comparing ALMASim's images with ALMA's own, and the round trip**
