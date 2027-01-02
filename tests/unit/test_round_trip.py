@@ -326,6 +326,7 @@ def test_a_window_is_simulated_and_imaged_as_the_real_one(tmp_path):
     assert simulation[simulation.index("--input") + 1] == str(folder / f"{STEM}.skymodel.fits")
     assert {"--visibilities-only", "--apparent-input", "--ms-export"} <= set(simulation)
     assert simulation[simulation.index("--noise-without") + 1] == "calibration"
+    assert simulation[simulation.index("--seed") + 1] == str(trip.window_seed(7, window))
     assert simulation[simulation.index("--n-workers") + 1] == "12"
     assert compute[1:3] == ["image", "compute-parameters"]
     assert imaging[1:3] == ["image", "image-from-ms"]
@@ -336,6 +337,24 @@ def test_a_window_is_simulated_and_imaged_as_the_real_one(tmp_path):
     assert pd.read_csv(folder / "sim_parameters.csv")["image_n_pixels"].iloc[0] == 64
     assert not list(folder.glob("*.sim.h5")), "the simulation's HDF5 is not kept"
     assert "lines 2 Jy" in (sim / "SPW-25_NGC_1.log").read_text()
+
+
+@pytest.mark.unit
+def test_each_window_takes_its_own_seed(tmp_path):
+    """The windows of a member share a metadata row: one seed would give them all the same noise."""
+    windows = [
+        trip.Window(tmp_path / name, spw, "NGC_1", f"{STEM[:-2]}{spw}")
+        for spw, name in ((25, "SPW-25_NGC_1"), (27, "SPW-27_NGC_1"), (25, "SPW-25_NGC_2"))
+    ]
+    seeds = [trip.window_seed(7, window) for window in windows]
+
+    assert len(set(seeds)) == 3, "each window, and each field of a window, its own"
+    assert seeds == [trip.window_seed(7, window) for window in windows], "the same on a rerun"
+    assert all(7 <= seed < 7 + 1_000_000 for seed in seeds)
+    assert trip.window_seed(8, windows[0]) == seeds[0] + 1, "and it follows the run's seed"
+    options = _options(tmp_path, seed=7)
+    commands = [trip.simulation_command(w, tmp_path, 0, options) for w in windows[:2]]
+    assert [c[c.index("--seed") + 1] for c in commands] == [str(s) for s in seeds[:2]]
 
 
 @pytest.mark.unit

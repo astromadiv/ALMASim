@@ -18,7 +18,7 @@ from ..instrument.geometry import (
 )
 from ..instrument.spectral_window import SpectralWindow
 from ..interferometry import antenna as ual_antenna
-from ..interferometry.frequency import freq_supp_extractor
+from ..interferometry.frequency import freq_supp_extractor, freq_supp_windows
 from ..interferometry.utils import closest_power_of_2
 from ..observation_plan import build_single_pointing_observation_plan
 from .params import SimulationParams, _clean
@@ -85,8 +85,10 @@ class CubeGeometry:
 INPUT_FIELDS_OF_VIEW = 1.5
 # An input cube whose channel width is the window's within this share has the
 # window's channels: an image's axis is the window's in the frame of the image
-# (LSRK), wider or narrower by the observatory's velocity over c, 1e-4 at most.
-SAME_CHANNELS_RTOL = 1e-3
+# (LSRK), wider or narrower by the observatory's velocity over c (1e-4 at most),
+# and the pipeline grids the cubes of its narrowest windows on channels up to
+# 2e-3 wider than the window's. Channels averaged together are twice as wide.
+SAME_CHANNELS_RTOL = 1e-2
 
 
 def resolve_cube_geometry(params: SimulationParams, *, strict: bool = True) -> CubeGeometry:
@@ -100,7 +102,9 @@ def resolve_cube_geometry(params: SimulationParams, *, strict: bool = True) -> C
     header: its size, its pixel, and its frequency axis (centre, channel width,
     channels); ``n_pix`` and ``n_channels`` are then ignored. Its channels are
     the window's when their width is, within ``SAME_CHANNELS_RTOL``, and then
-    keep the window's averaging and noise bandwidth. A 2D input image
+    keep the window's averaging and noise bandwidth; the window is the one of
+    the frequency support that holds the cube's centre (:func:`_cube_window`),
+    which need not be the one the row's frequency falls in. A 2D input image
     sets the size and pixel, the metadata the channels. With ``strict=False``
     (the estimate) an unreadable input falls back to the computed geometry.
     """
@@ -116,6 +120,7 @@ def resolve_cube_geometry(params: SimulationParams, *, strict: bool = True) -> C
     axis = _spectral_axis(cube)
     if axis is not None:
         centre_hz, width_hz, cube_channels = axis
+        channels = _cube_window(params.freq_support, centre_hz, width_hz) or channels
         central_freq = (centre_hz * U.Hz).to(central_freq.unit)
         delta_freq = (width_hz * U.Hz).to(delta_freq.unit)
         band_range = (cube_channels * width_hz * U.Hz).to(band_range.unit)
@@ -189,6 +194,24 @@ def resolve_cube_geometry(params: SimulationParams, *, strict: bool = True) -> C
         n_channels=n_channels,
         channels=channels,
     )
+
+
+def _cube_window(freq_support: str, centre_hz: float, width_hz: float) -> Channels | None:
+    """The channels of the window an input cube was made from: the window of the
+    frequency support that holds the cube's centre, and of several that do (windows
+    may overlap) the first whose channels are as wide as the cube's. A member's
+    windows differ in resolution and averaging, and with them in noise bandwidth
+    and in the correlation of neighbouring channels. None when no window holds
+    the centre."""
+    held = None
+    for low_ghz, high_ghz, resolution_khz in freq_supp_windows(freq_support):
+        if not low_ghz * 1e9 <= centre_hz <= high_ghz * 1e9:
+            continue
+        channels = channels_from_resolution(resolution_khz * 1e3, (high_ghz - low_ghz) * 1e9)
+        if np.isclose(width_hz, channels.width_hz, rtol=SAME_CHANNELS_RTOL):
+            return channels
+        held = held or channels
+    return held
 
 
 def _spectral_axis(cube: CubeWcs | None) -> tuple[float, float, int] | None:

@@ -233,6 +233,11 @@ native channels' correlation (2/3 and 1/6 in `--noise-model alma`); they are
 diluted over the window's N, unless the component's `average` sets N (0, the
 default, takes the window's).
 
+A run's window is the one of the row's frequency support that holds the row's
+frequency; an `--input` cube's is the one that holds the cube's centre (see
+[Simulation](simulation.md)), so each window of a member simulated from its
+own cube has its own N and noise bandwidth.
+
 ## Per Antenna and Per Baseline
 
 Two more terms, also in `--noise-model alma`, come from the same 100 windows:

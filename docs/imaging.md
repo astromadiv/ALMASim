@@ -832,7 +832,14 @@ continuum. The image takes the spectral frame (`SPECSYS`) of the real one.
 The log is `OUTPUT/CONT_<field>.log`; a `CONT_<field>` folder that exists is
 left as it is.
 
-The simulation takes `--seed` (0). The simulated cube is imaged without a
+Each window's simulation takes its own seed: `--seed` (0) plus a number of
+the window's folder name (`window_seed`). The windows of a member share a
+metadata row, and a simulation's noise follows from its seed and its row, so
+their own seeds make the windows' noise independent, as it is in the real
+windows; a window simulated again has the same noise. Each window's cube
+takes the channels of its own window of the archive's frequency support (see
+[Simulation](simulation.md)), so windows of different resolutions each have
+their own noise bandwidth. The simulated cube is imaged without a
 size limit (`--max-cube-gb 100000`), in the command's own process
 (`--backend sync`), with `--task-memory-gb` (48) for its WSClean. Besides the
 sky model, the simulated MS and the images, a window's folder holds

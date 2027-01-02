@@ -12,6 +12,21 @@ gh pr list --state merged --search "merged:2026-10-01..2026-12-31" --limit 600
 
 ## January 2027
 
+**The round trip on many members**
+
+- Each window of a round trip is simulated with its own seed. With one seed
+  for a member, its windows held the same noise, channel for channel, and
+  their image together had the noise of one window.
+- An input cube (`--input`, the round trip) takes the averaging and the noise
+  bandwidth of the window of the archive's frequency support that holds it,
+  not of the window the row's frequency falls in: in a member whose windows
+  differ in resolution, the noise of the others was 1.3 to 1.9 times too
+  high.
+- A cube has its window's channels when their width is the window's within
+  1%, not 0.1%: the pipeline's cubes of narrow windows are gridded on
+  channels up to 0.2% wider, and their simulation took the channel width for
+  the noise bandwidth, 1.3 times too much noise.
+
 **A member whose execution blocks number their windows differently**
 
 - `image fetch-headers` matches a window to the pipeline's images through
@@ -21,7 +36,7 @@ gh pr list --state merged --search "merged:2026-10-01..2026-12-31" --limit 600
   no header for some windows and the header of another window for others,
   and `--by-member` imaged those windows from the other blocks alone (three
   of four windows from four of seven blocks in one member of the pilot
-  batch).
+  batch) (#668).
 
 ## December 2026
 

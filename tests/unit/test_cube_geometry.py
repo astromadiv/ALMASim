@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import astropy.units as U
@@ -13,6 +14,7 @@ from almasim.services.simulation import (
     estimate_simulation_footprint,
     resolve_cube_geometry,
 )
+from almasim.services.simulation.geometry import _cube_window
 
 pytestmark = pytest.mark.unit
 
@@ -155,3 +157,63 @@ def test_an_input_cube_in_lsrk_keeps_the_windows_noise_bandwidth(tmp_path):
     other = geometry(window.channel_width_hz * 1.5, "other.fits")
     assert other.noise_bandwidth_hz == pytest.approx(other.channel_width_hz)
     assert other.channel_averaging == 1
+
+
+def test_an_input_cube_takes_the_channels_of_the_window_that_holds_it(tmp_path):
+    """A member's windows differ in resolution: a cube's noise bandwidth and averaging are those
+    of the window its centre lies in, not of the window the row's frequency falls in."""
+    base = _params(tmp_path)
+    # Two windows: the row's frequency in the first (31250 kHz: 15.625 MHz channels, none
+    # averaged), the cube in the second (564.45 kHz: two 244 kHz channels averaged into 488 kHz).
+    low = float(base.freq) - 1.0
+    support = (
+        f"[{low:.2f}..{low + 2:.2f}GHz,31250.00kHz,1mJy/beam@10km/s,70uJy/beam@native, XX YY] U "
+        "[229.50..230.50GHz,564.45kHz,1mJy/beam@10km/s,70uJy/beam@native, XX YY]"
+    )
+
+    def geometry(width_hz, name):
+        params = _params(
+            tmp_path,
+            source_type="external-fits-cube",
+            external_skymodel_path=_cube(tmp_path / name, width_hz),
+        )
+        return resolve_cube_geometry(replace(params, freq_support=support))
+
+    row_window = resolve_cube_geometry(replace(base, freq_support=support))
+    assert row_window.channel_averaging == 1
+    assert row_window.channel_width_hz == pytest.approx(15.625e6)
+
+    cube = geometry(488281.25 * (1 - 6e-5), "second.fits")
+    assert cube.channel_averaging == 2, "the second window's, which holds 230 GHz"
+    assert cube.noise_bandwidth_hz / cube.channel_width_hz == pytest.approx(1.6)
+    assert not cube.tdm
+
+    # The pipeline grids a narrow window's cube on channels 0.2% wider than the window's.
+    regridded = geometry(488281.25 * 1.002, "regridded.fits")
+    assert regridded.channel_averaging == 2
+    assert regridded.noise_bandwidth_hz / regridded.channel_width_hz == pytest.approx(1.6)
+
+    # A cube in a window whose channels are not the cube's: nothing known of its averaging.
+    other = geometry(1e6, "other.fits")
+    assert other.channel_averaging == 1
+    assert other.noise_bandwidth_hz == pytest.approx(other.channel_width_hz)
+
+
+def test_of_overlapping_windows_a_cube_takes_the_one_with_its_channels():
+    """Windows may overlap: the cube's is the first that holds its centre with channels as wide
+    as its own; when none has them, the first that holds it; none when no window does."""
+    support = (
+        "[229.00..231.00GHz,31250.00kHz, XX YY] U "
+        "[229.50..230.50GHz,564.45kHz, XX YY] U "
+        "[229.80..230.20GHz,282.23kHz, XX YY]"
+    )
+    narrow = _cube_window(support, 230e9, 488281.25)
+    assert narrow is not None and narrow.averaged == 2
+    assert narrow.width_hz == pytest.approx(488281.25)
+
+    # No window has 1 MHz channels: the first that holds 230 GHz, the wide one.
+    first = _cube_window(support, 230e9, 1e6)
+    assert first is not None and first.width_hz == pytest.approx(15.625e6)
+
+    assert _cube_window(support, 240e9, 488281.25) is None
+    assert _cube_window("", 230e9, 488281.25) is None
