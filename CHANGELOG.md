@@ -22,6 +22,10 @@ gh pr list --state merged --search "merged:2026-10-01..2026-12-31" --limit 600
   not of the window the row's frequency falls in: in a member whose windows
   differ in resolution, the noise of the others was 1.3 to 1.9 times too
   high.
+- A cube has its window's channels when their width is the window's within
+  1%, not 0.1%: the pipeline's cubes of narrow windows are gridded on
+  channels up to 0.2% wider, and their simulation took the channel width for
+  the noise bandwidth, 1.3 times too much noise.
 
 ## December 2026
 

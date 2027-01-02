@@ -188,6 +188,11 @@ def test_an_input_cube_takes_the_channels_of_the_window_that_holds_it(tmp_path):
     assert cube.noise_bandwidth_hz / cube.channel_width_hz == pytest.approx(1.6)
     assert not cube.tdm
 
+    # The pipeline grids a narrow window's cube on channels 0.2% wider than the window's.
+    regridded = geometry(488281.25 * 1.002, "regridded.fits")
+    assert regridded.channel_averaging == 2
+    assert regridded.noise_bandwidth_hz / regridded.channel_width_hz == pytest.approx(1.6)
+
     # A cube in a window whose channels are not the cube's: nothing known of its averaging.
     other = geometry(1e6, "other.fits")
     assert other.channel_averaging == 1

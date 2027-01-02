@@ -85,8 +85,10 @@ class CubeGeometry:
 INPUT_FIELDS_OF_VIEW = 1.5
 # An input cube whose channel width is the window's within this share has the
 # window's channels: an image's axis is the window's in the frame of the image
-# (LSRK), wider or narrower by the observatory's velocity over c, 1e-4 at most.
-SAME_CHANNELS_RTOL = 1e-3
+# (LSRK), wider or narrower by the observatory's velocity over c (1e-4 at most),
+# and the pipeline grids the cubes of its narrowest windows on channels up to
+# 2e-3 wider than the window's. Channels averaged together are twice as wide.
+SAME_CHANNELS_RTOL = 1e-2
 
 
 def resolve_cube_geometry(params: SimulationParams, *, strict: bool = True) -> CubeGeometry:
