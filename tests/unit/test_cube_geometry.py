@@ -14,6 +14,7 @@ from almasim.services.simulation import (
     estimate_simulation_footprint,
     resolve_cube_geometry,
 )
+from almasim.services.simulation.geometry import _cube_window
 
 pytestmark = pytest.mark.unit
 
@@ -191,3 +192,23 @@ def test_an_input_cube_takes_the_channels_of_the_window_that_holds_it(tmp_path):
     other = geometry(1e6, "other.fits")
     assert other.channel_averaging == 1
     assert other.noise_bandwidth_hz == pytest.approx(other.channel_width_hz)
+
+
+def test_of_overlapping_windows_a_cube_takes_the_one_with_its_channels():
+    """Windows may overlap: the cube's is the first that holds its centre with channels as wide
+    as its own; when none has them, the first that holds it; none when no window does."""
+    support = (
+        "[229.00..231.00GHz,31250.00kHz, XX YY] U "
+        "[229.50..230.50GHz,564.45kHz, XX YY] U "
+        "[229.80..230.20GHz,282.23kHz, XX YY]"
+    )
+    narrow = _cube_window(support, 230e9, 488281.25)
+    assert narrow is not None and narrow.averaged == 2
+    assert narrow.width_hz == pytest.approx(488281.25)
+
+    # No window has 1 MHz channels: the first that holds 230 GHz, the wide one.
+    first = _cube_window(support, 230e9, 1e6)
+    assert first is not None and first.width_hz == pytest.approx(15.625e6)
+
+    assert _cube_window(support, 240e9, 488281.25) is None
+    assert _cube_window("", 230e9, 488281.25) is None
