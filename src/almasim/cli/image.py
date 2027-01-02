@@ -871,7 +871,14 @@ def round_trip(
             "leaves the model's own out."
         ),
     ),
-    seed: int = typer.Option(0, "--seed", help="The simulation's random seed."),
+    seed: int = typer.Option(
+        0,
+        "--seed",
+        help=(
+            "The run's random seed. Each window's simulation takes its own from it and "
+            "from the window's name, so the windows' noise is independent."
+        ),
+    ),
     parallel: int = typer.Option(4, "--parallel", help="Windows run at a time."),
     cores: int = typer.Option(16, "--cores", help="Cores of each window's simulation and imaging."),
     task_memory_gb: float = typer.Option(

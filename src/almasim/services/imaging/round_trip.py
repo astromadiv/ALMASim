@@ -33,6 +33,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import zlib
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
@@ -422,8 +423,18 @@ def _metadata_row(metadata: Path, member: str) -> int:
     return int(hits[0])
 
 
+def window_seed(seed: int, window: Window) -> int:
+    """The seed of a window's simulation: the run's plus a number of the window's
+    name. The windows of a member share a metadata row, and a simulation's noise
+    follows from its seed and its row, so one seed for all of them would give
+    every window the same noise, channel for channel, and their image together
+    the noise of one window. A window simulated again takes the same seed."""
+    return seed + zlib.crc32(window.name.encode()) % 1_000_000
+
+
 def simulation_command(window: Window, folder: Path, row: int, o: RoundTripOptions) -> list[str]:
-    """``almasim simulation`` observing ``folder``'s sky model as it is, visibilities only."""
+    """``almasim simulation`` observing ``folder``'s sky model as it is, visibilities only,
+    with the window's own seed (:func:`window_seed`)."""
     command = [
         *o.executable,
         "simulation",
@@ -436,7 +447,7 @@ def simulation_command(window: Window, folder: Path, row: int, o: RoundTripOptio
         "--ms-export",
         "--visibilities-only",
         "--apparent-input",
-        *("--seed", str(o.seed)),
+        *("--seed", str(window_seed(o.seed, window))),
         *("--backend", "local"),
         *("--n-workers", str(o.cores)),
     ]
