@@ -800,10 +800,18 @@ the one that was imaged is the window. For each one, in `OUTPUT/SPW-<n>_<field>/
    channels' residual is noise, which the noise model gives, and stays out. A
    window without a line mask takes none. The window's log gives the flux
    and the channels added.
-   Where the real cube keeps the continuum, both models come from the same
-   visibilities, and the cube's gives only its departure from its own mean
-   over the channels: each pixel's mean over the channels is then the
-   continuum image's model, and no flux is counted twice.
+   The cube's model gives the sky only its departure from its own mean over
+   the channels the continuum was fitted over (the window's line-free
+   channels): each pixel's mean over those channels is then the continuum
+   image's model, and no flux is counted twice. The fit leaves those channels
+   of the cube without a mean, but its clean model can hold one: where the
+   fit runs over emission (a line as broad as the window, which `cont.dat`
+   calls continuum), the clean reaches the line's peak before the shallow
+   negative the fit leaves beside it, and the mean of what it found is flux
+   the continuum image's model holds already. Where the real cube keeps the
+   continuum, both models come from the same visibilities and the mean is
+   over all the channels. The window's log gives the mean taken out, in Jy
+   per channel.
 2. *The simulated MS*: `almasim simulation --visibilities-only
    --apparent-input` observes that cube with the member's row of `--metadata`
    and the `--noise-model` ([Simulation Workflow](simulation.md)). A clean
