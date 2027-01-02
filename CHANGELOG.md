@@ -26,6 +26,12 @@ gh pr list --state merged --search "merged:2026-10-01..2026-12-31" --limit 600
   1%, not 0.1%: the pipeline's cubes of narrow windows are gridded on
   channels up to 0.2% wider, and their simulation took the channel width for
   the noise bandwidth, 1.3 times too much noise.
+- A window's sky model takes the cube's clean model less its mean over the
+  channels the continuum was fitted over, not only where the cube keeps the
+  continuum. Where the fit runs over emission (a line as broad as the window,
+  which `cont.dat` calls continuum), the cube's model holds part of what the
+  continuum image's model holds, and the window's simulated continuum was
+  about 10% too bright.
 
 **A member whose execution blocks number their windows differently**
 

@@ -129,7 +129,39 @@ def test_a_cube_that_keeps_the_continuum_gives_the_sky_only_its_departure_from_i
     np.testing.assert_allclose(sky[0, :, 1, 1], 0.5, err_msg="the continuum, counted once")
     np.testing.assert_allclose(sky[0, :, 2, 2], [-2 / 3, 4 / 3, -2 / 3], rtol=1e-6)
     np.testing.assert_allclose(sky.mean(axis=1)[0, 2, 2], 0.0, atol=1e-7)
-    assert "less their mean" in said
+    assert "less their mean over the 3 channel(s)" in said and "keeps the continuum" in said
+
+
+@pytest.mark.unit
+def test_what_the_cubes_model_holds_where_the_continuum_was_fitted_is_counted_once(tmp_path):
+    # The continuum of this window was fitted over channels 0 and 2, so its cube has no mean
+    # there; its clean model does (0.3 at one pixel), flux the continuum image's model holds.
+    task = _task(tmp_path)
+    cube = fits.getdata(task / trip.CUBE_MODEL)
+    cube[0, :, 1, 1] = [0.2, 1.0, 0.4]
+    fits.writeto(task / trip.CUBE_MODEL, cube, overwrite=True)
+
+    said = trip.write_sky_model(task, tmp_path / "out" / "sky.fits")
+
+    sky = fits.getdata(tmp_path / "out" / "sky.fits")
+    np.testing.assert_allclose(sky[0, [0, 2], 1, 1].mean(), 0.5, err_msg="the continuum model")
+    np.testing.assert_allclose(sky[0, :, 1, 1], [0.4, 1.2, 0.6], rtol=1e-6)
+    np.testing.assert_allclose(sky[0, :, 2, 2], [0.0, 2.0, 0.0], err_msg="a line stays whole")
+    assert "less their mean over the 2 channel(s)" in said and "0.3 Jy per channel" in said
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("channels", "fitted"),
+    [
+        ("1~2;4", [True, False, False, True, False]),
+        ("none", [True] * 5),
+        (None, [True] * 5),
+        ("0~4", [False] * 5),
+    ],
+)
+def test_the_continuum_is_fitted_over_all_but_the_line_channels(channels, fitted):
+    assert trip.fitted_channels(channels, 5).tolist() == fitted
 
 
 @pytest.mark.unit
@@ -713,7 +745,11 @@ def test_a_step_leaves_no_process_behind(tmp_path, timeout):
 
 def test_the_sky_model_holds_what_the_cubes_clean_left_of_the_line(tmp_path):
     """The residual in the line mask, over the beam, in the line's channels only."""
-    task = _task(tmp_path / "real", nested=False)
+    fit = (
+        "# continuum subtracted from DATA (order 1, 9.5 s): 35 of 40 channels line-free "
+        "(40 in the window), lines in channels 18~22\n"
+    )
+    task = _task(tmp_path / "real", nested=False, log=fit)
     cube = np.zeros((1, 40, 4, 4), dtype=np.float32)
     cube[0, 20, 2, 2] = 2.0
     fits.writeto(task / trip.CUBE_MODEL, cube, overwrite=True)

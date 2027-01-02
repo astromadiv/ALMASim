@@ -211,13 +211,17 @@ def write_sky_model(task: Path, out: Path, *, residual: bool = True) -> str:
     With ``residual`` the lines also take what the cube's clean left of them
     (:func:`add_residual`).
 
-    Where the real cube keeps the continuum (:func:`real_line_channels` is
-    None) both models were made from the same visibilities: the cube's holds
-    the part of the continuum each channel's clean reached, and the continuum
-    image's the mean of all the channels, lines included. The cube's model then
-    gives only its departure from its own mean over the channels, so each
-    pixel's mean over the channels is the continuum image's model and nothing
-    is counted twice."""
+    The cube's model gives only its departure from its own mean over the
+    channels the continuum was fitted over (:func:`fitted_channels`), so each
+    pixel's mean over those channels is the continuum image's model and nothing
+    is counted twice. The fit leaves those channels of the cube without a mean,
+    but not of its clean model: a clean reaches the peaks of emission the fit
+    ran over (a line as broad as the window, which the fit takes for continuum)
+    before the shallow negative the fit leaves beside them, and that mean is
+    flux the continuum image's model holds already. Where the real cube keeps
+    the continuum (:func:`real_line_channels` is None) both models were made
+    from the same visibilities, the cube's holds the part of the continuum each
+    channel's clean reached, and the mean is over all the channels."""
     from astropy.io import fits
 
     with fits.open(task_product(task, CUBE_MODEL)) as cube:
@@ -227,16 +231,26 @@ def write_sky_model(task: Path, out: Path, *, residual: bool = True) -> str:
     continuum = np.nan_to_num(fits.getdata(task_product(task, CONTINUUM_MODEL)).astype(np.float32))
     if continuum.shape[-2:] != lines.shape[-2:]:
         raise ValueError(f"{task}: continuum {continuum.shape} and cube {lines.shape} grids differ")
-    kept = real_line_channels(task) is None
-    if kept:
-        lines -= lines.mean(axis=-3, keepdims=True, dtype=np.float64).astype(np.float32)
+    channels = real_line_channels(task)
+    kept = channels is None
+    fitted = fitted_channels(channels, lines.shape[-3])
+    mean = 0.0
+    if fitted.any():
+        # where= reads the fitted channels in place: no copy of a large cube.
+        offset = lines.mean(
+            axis=-3, keepdims=True, dtype=np.float64, where=fitted[:, None, None]
+        ).astype(np.float32)
+        mean = float(offset.sum(dtype=np.float64))
+        lines -= offset
     sky = lines + continuum.reshape(1, 1, *continuum.shape[-2:])
     header["BUNIT"] = "JY/PIXEL"
     header["HISTORY"] = "ALMASim round trip: wsclean-cube-model (lines) + wsclean-model (continuum)"
     if left_channels:
         header["HISTORY"] = "ALMASim round trip: + wsclean-cube-residual in the line mask / beam"
-    if kept:
-        header["HISTORY"] = "ALMASim round trip: the cube model less its mean over the channels"
+    header["HISTORY"] = (
+        "ALMASim round trip: the cube model less its mean over the "
+        f"{int(fitted.sum())} channel(s) of the continuum's fit"
+    )
     out.parent.mkdir(parents=True, exist_ok=True)
     fits.writeto(out, sky, header, overwrite=True)
     took = f" ({left:.4g} Jy of them the residual of {left_channels} channels)" * bool(
@@ -245,7 +259,8 @@ def write_sky_model(task: Path, out: Path, *, residual: bool = True) -> str:
     return (
         f"{out.name}: {sky.shape}; lines {float(lines.sum()):.4g} Jy summed over channels"
         f"{took}"
-        f"{' (less their mean, the cube keeps the continuum)' if kept else ''}, "
+        f" (less their mean over the {int(fitted.sum())} channel(s) the continuum was fitted "
+        f"over, {mean:.4g} Jy per channel{'; the cube keeps the continuum' if kept else ''}), "
         f"continuum {float(continuum.sum()):.4g} Jy per channel"
     )
 
@@ -327,6 +342,19 @@ def real_line_channels(task: Path) -> str | None:
             elif match := _LINE_CHANNELS.search(line):
                 channels = match.group(1)
     return channels
+
+
+def fitted_channels(line_channels: str | None, n_channels: int) -> np.ndarray:
+    """The channels of a window's cube its continuum was fitted over, as a mask:
+    all but ``line_channels`` (:func:`real_line_channels`: ``0~34;129~203``,
+    ``none``), and every channel where the cube keeps the continuum (None),
+    whose continuum image is the mean of them all."""
+    fitted = np.ones(n_channels, dtype=bool)
+    if line_channels not in (None, "none"):
+        for part in filter(None, line_channels.split(";")):
+            first, _, last = part.partition("~")
+            fitted[int(first) : int(last or first) + 1] = False
+    return fitted
 
 
 _AGGREGATE_WINDOWS = re.compile(r"^# aggregate continuum of windows ([\d, ]+)", re.MULTILINE)
