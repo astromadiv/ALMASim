@@ -124,6 +124,11 @@ class SimulationParams:
     # Seeds every random draw of the run (sky, noise, background unless
     # background_seed is set; MADIV-28 T5.1); None draws fresh entropy.
     seed: int | None = _coerced(_optional(int), default=None)
+    # Seeds, in place of seed, the draws that lay out the observation: each
+    # execution block's track and its antennas (None: seed). Runs that simulate
+    # the windows of one observation share it and differ in seed, so they
+    # observe on the same tracks with the same antennas and their own noise.
+    observation_seed: int | None = _coerced(_optional(int), default=None)
     external_skymodel_path: str | None = _coerced(_optional(_expand_path), default=None)
     external_component_table_path: str | None = _coerced(_optional(_expand_path), default=None)
     external_alignment_mode: str = _coerced(str, default="observation")

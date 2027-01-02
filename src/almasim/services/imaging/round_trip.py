@@ -428,13 +428,17 @@ def window_seed(seed: int, window: Window) -> int:
     name. The windows of a member share a metadata row, and a simulation's noise
     follows from its seed and its row, so one seed for all of them would give
     every window the same noise, channel for channel, and their image together
-    the noise of one window. A window simulated again takes the same seed."""
+    the noise of one window. A window simulated again takes the same seed. The
+    tracks and the antennas, which the windows of a member share, follow the
+    run's seed instead (``--observation-seed``)."""
     return seed + zlib.crc32(window.name.encode()) % 1_000_000
 
 
 def simulation_command(window: Window, folder: Path, row: int, o: RoundTripOptions) -> list[str]:
     """``almasim simulation`` observing ``folder``'s sky model as it is, visibilities only,
-    with the window's own seed (:func:`window_seed`)."""
+    with the window's own seed (:func:`window_seed`) for its noise and the run's for the
+    observation: a member's windows are observed together, on the same tracks with the
+    same antennas."""
     command = [
         *o.executable,
         "simulation",
@@ -448,6 +452,7 @@ def simulation_command(window: Window, folder: Path, row: int, o: RoundTripOptio
         "--visibilities-only",
         "--apparent-input",
         *("--seed", str(window_seed(o.seed, window))),
+        *("--observation-seed", str(o.seed)),
         *("--backend", "local"),
         *("--n-workers", str(o.cores)),
     ]

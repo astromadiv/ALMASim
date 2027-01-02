@@ -83,6 +83,14 @@ class TotalPowerRun:
 MAX_EXECUTION_TIME_S = 3000.0
 
 
+def observation_seed(params: Any) -> int | None:
+    """The seed of the draws that lay out the observation, each execution block's
+    track and antennas: ``params.observation_seed``, or without one the run's
+    ``seed``."""
+    seed = getattr(params, "observation_seed", None)
+    return params.seed if seed is None else seed
+
+
 def execution_count(total_time_s: float, n_executions: int | None = None) -> int:
     """How many execution blocks observe a MOUS of ``total_time_s`` on source: the
     archive's count when known, else enough blocks of at most MAX_EXECUTION_TIME_S."""
@@ -204,7 +212,7 @@ def plan_observation_runs(
                 execution_time_s,
                 lat_rad,
                 dec_rad,
-                run_rng(params.seed, "track", index, execution),
+                run_rng(observation_seed(params), "track", index, execution),
                 hour_angle_h=params.hour_angle_h,
                 span_s=params.track_span_s,
                 scans=params.scans,
@@ -270,7 +278,7 @@ def plan_observation_runs(
                     antenna_array=execution_antennas(
                         config.antenna_array,
                         n_executions,
-                        run_rng(params.seed, "antennas", index, execution),
+                        run_rng(observation_seed(params), "antennas", index, execution),
                     ),
                     noise=noise_profiles[execution],
                     snr=effective_snr,

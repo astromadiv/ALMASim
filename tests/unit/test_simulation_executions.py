@@ -52,11 +52,14 @@ def _plan(
     configs=None,
     hour_angle_h=None,
     sample_time_s=None,
+    seed=1,
+    observation_seed=None,
 ):
     params = SimpleNamespace(
         pwv=1.0,
         ground_temperature_k=270.0,
-        seed=1,
+        seed=seed,
+        observation_seed=observation_seed,
         corruptions=None,
         n_executions=n_executions,
         executions=executions,
@@ -338,6 +341,25 @@ def test_each_block_of_a_seeded_run_draws_its_own_track():
     assert len({track.middle_hour_angle_rad for track in tracks}) == 3
     assert all(track.span_s == pytest.approx(TRACK_SPAN_FACTOR * 3000.0) for track in tracks)
     assert all(track.scans == round(3000.0 / SCAN_LENGTH_S) for track in tracks)
+
+
+@pytest.mark.unit
+def test_runs_of_one_observation_share_its_tracks_and_antennas():
+    """Two windows of an observation, simulated apart: their own seed, one observation seed."""
+    array = " ".join(f"A{i:03d}:DA{i:02d}" for i in range(47))
+
+    def plan(**seeds):
+        config = ObservationConfig("config_0_12m", "12m", array, 6000.0)
+        return _plan(6000.0, configs=[config], **seeds)[0]
+
+    def layout(runs):
+        return [(run.track, run.antenna_array) for run in runs]
+
+    one, other = plan(seed=11, observation_seed=5), plan(seed=12, observation_seed=5)
+    assert layout(one) == layout(other), "the observation seed sets tracks and antennas"
+    assert layout(plan(seed=11)) != layout(plan(seed=12)), "without one, the run's seed does"
+    assert layout(plan(seed=11, observation_seed=6)) != layout(one)
+    assert layout(plan(seed=5)) == layout(one), "as a run whose seed it is"
 
 
 @pytest.mark.unit

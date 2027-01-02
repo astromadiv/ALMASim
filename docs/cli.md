@@ -189,6 +189,7 @@ $ almasim simulation [OPTIONS]
 * `--n-channels <int range>`: Channel count (default 32; an --input cube sets its own).  [x>=1]
 * `--n-lines <int range>`: Number of spectral lines to inject. Omit to use metadata default.  [x>=1]
 * `--seed <int>`: Base random seed for reproducible simulations. A run uses seed + row index x simulations per row + its repeat, so each row and repeat has its own.
+* `--observation-seed <int>`: Seed of each execution block's track and antennas, in place of --seed (default: the run's seed). Runs that simulate the windows of one observation share it and differ in --seed: they observe on the same tracks with the same antennas, each with its own noise.
 * `--simulations-per-row <int range>`: How many simulations to run for each selected metadata row.  [default: 1; x>=1]
 * `--imaging-algorithm <legacy>`: Channel imaging algorithm.  [default: legacy]
 * `--robust <float>`: Robust weighting parameter for imaging.  [default: 0.0]

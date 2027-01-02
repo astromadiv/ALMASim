@@ -162,6 +162,7 @@ def _build_simulation_params(
     background_level: float,
     background_seed: int | None,
     seed: int | None,
+    observation_seed: int | None = None,
     instrument_geometry: str = "legacy",
     inject_serendipitous: bool,
     output_subdir_name: str | None,
@@ -220,6 +221,7 @@ def _build_simulation_params(
         background_level=background_level,
         background_seed=background_seed,
         seed=seed,
+        observation_seed=observation_seed,
         instrument_geometry=instrument_geometry,
         inject_serendipitous=inject_serendipitous,
         kaggle_token=kaggle_token,
@@ -306,6 +308,7 @@ class SimulationRunOptions:
     n_channels: int | None
     n_lines: int | None
     seed: int | None
+    observation_seed: int | None
     simulations_per_row: int
     imaging_algorithm: str
     robust: float
@@ -423,6 +426,17 @@ def simulation_run(
         help=(
             "Base random seed for reproducible simulations. A run uses seed + row index x "
             "simulations per row + its repeat, so each row and repeat has its own."
+        ),
+        rich_help_panel="Advanced",
+    ),
+    observation_seed: int | None = typer.Option(
+        None,
+        "--observation-seed",
+        help=(
+            "Seed of each execution block's track and antennas, in place of --seed "
+            "(default: the run's seed). Runs that simulate the windows of one "
+            "observation share it and differ in --seed: they observe on the same "
+            "tracks with the same antennas, each with its own noise."
         ),
         rich_help_panel="Advanced",
     ),
@@ -727,6 +741,7 @@ def simulation_run(
                         o.background_seed if o.background_seed is not None else run_seed
                     ),
                     seed=run_seed,
+                    observation_seed=o.observation_seed,
                     instrument_geometry=str(o.instrument_geometry),
                     inject_serendipitous=o.inject_serendipitous,
                     output_subdir_name=run_name if persist_outputs and total_runs > 1 else None,

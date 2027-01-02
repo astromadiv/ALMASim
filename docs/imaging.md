@@ -836,7 +836,11 @@ Each window's simulation takes its own seed: `--seed` (0) plus a number of
 the window's folder name (`window_seed`). The windows of a member share a
 metadata row, and a simulation's noise follows from its seed and its row, so
 their own seeds make the windows' noise independent, as it is in the real
-windows; a window simulated again has the same noise. Each window's cube
+windows; a window simulated again has the same noise. The windows of a
+member are observed together, so their simulations share the tracks and the
+antennas of its execution blocks, which follow `--seed` itself
+(`almasim simulation --observation-seed`): the windows have one uv coverage
+and one elevation, and so one Tsys for the same frequency. Each window's cube
 takes the channels of its own window of the archive's frequency support (see
 [Simulation](simulation.md)), so windows of different resolutions each have
 their own noise bandwidth. The simulated cube is imaged without a
