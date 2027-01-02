@@ -115,7 +115,7 @@ Each block's track ([`interferometry/observing.py`](../src/almasim/services/inte
 
 | Part of the track | Default | Parameter (option) | On the 70 windows |
 | --- | --- | --- | --- |
-| hour angle at its middle | drawn with the run's seed, uniformly within ±2.5 h where the whole track stays above 30° elevation; transit for a source that never rises that high | `hour_angle_h` (`--hour-angle`, hours) | median \|HA\| 1.24 h |
+| hour angle at its middle | drawn with the run's seed (its `observation_seed` when it has one), uniformly within ±2.5 h where the whole track stays above 30° elevation; transit for a source that never rises that high | `hour_angle_h` (`--hour-angle`, hours) | median \|HA\| 1.24 h |
 | scans | the time on source in scans of about 170 s | `scans` (`--scans`) | median 167 s between gaps |
 | span, first scan's start to last scan's end | 1.27 times the time on source, never less than it | `track_span_s` (`--track-span`, seconds) | median 1.27 |
 
@@ -174,6 +174,8 @@ An external sky model brings its own spectrum: no continuum and no line is added
 ## Reproducibility
 
 `SimulationParams.seed` seeds every random draw of a run: the sky model, the interferometric and total-power noise, the background, the execution blocks' antennas, the receiver ripple and the MeasurementSet's per-hand noise. Each part draws from its own stream, so a change in how many numbers one part draws never shifts another's. Without a seed every stream draws fresh entropy.
+
+`SimulationParams.observation_seed` (`--observation-seed`) seeds, in place of `seed`, the draws that lay out the observation: each execution block's track and its antennas. Runs that simulate the windows of one observation apart share it and differ in `seed`, so they observe on the same tracks with the same antennas, each with its own noise; `image round-trip` simulates a member's windows so. Without one, the run's seed lays out the observation too.
 
 On the command line, `--seed` is the base seed. A run's seed is `seed + row index × simulations per row + repeat`: with one simulation per row, row `i` of the CSV uses `seed + i` whichever rows the invocation simulates (`--row-idx 3` uses `seed + 3`), and the command prints each run's seed. Several `--input` cubes of one row share that row's seed.
 

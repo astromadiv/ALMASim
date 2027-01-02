@@ -26,6 +26,12 @@ gh pr list --state merged --search "merged:2026-10-01..2026-12-31" --limit 600
   1%, not 0.1%: the pipeline's cubes of narrow windows are gridded on
   channels up to 0.2% wider, and their simulation took the channel width for
   the noise bandwidth, 1.3 times too much noise.
+- The windows of a member are simulated on the same tracks with the same
+  antennas: `almasim simulation --observation-seed` seeds each execution
+  block's track and antennas apart from the noise, and `image round-trip`
+  gives every window of a member the run's seed for them. With its own seed
+  for everything, each window was observed at its own hour angle (elevations
+  from 47 to 75 degrees within one member) with its own draw of the antennas.
 
 **A member whose execution blocks number their windows differently**
 

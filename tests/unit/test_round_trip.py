@@ -355,6 +355,8 @@ def test_each_window_takes_its_own_seed(tmp_path):
     options = _options(tmp_path, seed=7)
     commands = [trip.simulation_command(w, tmp_path, 0, options) for w in windows[:2]]
     assert [c[c.index("--seed") + 1] for c in commands] == [str(s) for s in seeds[:2]]
+    # The windows were observed together: one seed for their tracks and antennas.
+    assert [c[c.index("--observation-seed") + 1] for c in commands] == ["7", "7"]
 
 
 @pytest.mark.unit
