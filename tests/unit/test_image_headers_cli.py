@@ -243,6 +243,72 @@ def test_an_image_of_two_execution_blocks_has_a_row_of_each(tmp_path: Path, patc
     assert len(cli.image._read_parameters(root)) == 2
 
 
+def test_execution_blocks_that_number_their_windows_apart_share_the_images(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The images carry one numbering of the member's windows. A block that numbers them
+    its own way is matched by window name: its window 16 is the image's 17, and its 17,
+    another window, is the image's 25."""
+    root, first = _tree(tmp_path, windows=(17, 25))
+    second = first.with_name("uid___A002_Xaa_Xcc.ms.split.cal")
+    second.mkdir()
+    second.with_name(second.name + ".done").write_text("{}")
+    with (root / "ous_index.csv").open("a") as index:
+        index.write(f"uid___A002_Xaa_Xcc,{MEMBER},{MEMBER_FOLDER}\n")
+    numbers = {first.name: (17, 25), second.name: (16, 17)}
+
+    def compute(ms: Path, *args: object, **kwargs: object) -> pd.DataFrame:
+        frame = _fake_parameters(numbers[Path(ms).name])(ms)
+        # The second block names its windows with a leading "#", as some do.
+        prefix = "#" if Path(ms).name == second.name else ""
+        frame["spectral_window_name"] = [f"{prefix}X1#BB_1#SW-01", f"{prefix}X1#BB_2#SW-01"]
+        frame["start_mjd_s"] = 5.0e9 + (Path(ms).name == second.name)
+        return frame
+
+    monkeypatch.setattr(image_headers, "compute_imaging_parameters", compute)
+    monkeypatch.setattr(image_headers, "ms_phase_center", lambda ms, field: (150.0, 20.01))
+    # The later block alone: the numbering still comes from the member's blocks on disk.
+    result = runner.invoke(
+        cli.app, ["image", "fetch-headers", str(root), "--pattern", "*_Xcc.ms.split.cal"]
+    )
+    assert result.exit_code == 0, result.output
+    cube = f"{PREFIX}.NGC1_sci.spw{{}}.cube.I.pbcor.fits.csv"
+    assert list(pd.read_csv(root / HEADERS / cube.format(17))["spectral_window_id"]) == [16]
+    assert list(pd.read_csv(root / HEADERS / cube.format(25))["spectral_window_id"]) == [17]
+
+    assert runner.invoke(cli.app, ["image", "fetch-headers", str(root)]).exit_code == 0
+    for image, ids in ((17, [16, 17]), (25, [17, 25])):
+        rows = pd.read_csv(root / HEADERS / cube.format(image))
+        assert sorted(rows["spectral_window_id"]) == ids
+        assert len(set(rows["filename"])) == 2
+
+
+def test_a_window_of_the_members_numbering_without_an_image_names_both_numbers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, first = _tree(tmp_path, windows=(17,))
+    second = first.with_name("uid___A002_Xaa_Xcc.ms.split.cal")
+    second.mkdir()
+    second.with_name(second.name + ".done").write_text("{}")
+    with (root / "ous_index.csv").open("a") as index:
+        index.write(f"uid___A002_Xaa_Xcc,{MEMBER},{MEMBER_FOLDER}\n")
+    numbers = {first.name: (17, 25), second.name: (16, 23)}
+
+    def compute(ms: Path, *args: object, **kwargs: object) -> pd.DataFrame:
+        frame = _fake_parameters(numbers[Path(ms).name])(ms)
+        frame["spectral_window_name"] = ["X1#BB_1#SW-01", "X1#BB_2#SW-01"]
+        frame["start_mjd_s"] = 5.0e9 + (Path(ms).name == second.name)
+        return frame
+
+    monkeypatch.setattr(image_headers, "compute_imaging_parameters", compute)
+    monkeypatch.setattr(image_headers, "ms_phase_center", lambda ms, field: (150.0, 20.01))
+    result = runner.invoke(cli.app, ["image", "fetch-headers", str(root), "--source", "local"])
+    assert result.exit_code == 1
+    failed = (root / "headers.failed.tsv").read_text()
+    assert "no tclean image for spw 25 field NGC1" in failed
+    assert "no tclean image for spw 25 (spw 23 of this execution block) field NGC1" in failed
+
+
 def test_a_window_without_an_image_is_listed_and_the_rest_kept(tmp_path: Path, patched) -> None:
     root, ms = _tree(tmp_path)
     patched((25, 27))
